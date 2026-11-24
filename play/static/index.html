@@ -392,20 +392,18 @@ button{font-family:inherit;cursor:pointer;border:none;background:transparent}
 <h2>Why Hook0 Play? Free Webhook Testing with No Limits</h2>
 <p>Most webhook testing services lock useful features behind a paywall. Hook0 Play is completely free, open source, and self-hostable.</p>
 <table>
-  <thead><tr><th>Feature</th><th>Hook0 Play</th><th>webhook.site</th><th>RequestBin</th></tr></thead>
+  <thead><tr><th>Feature</th><th>Hook0 Play</th><th>webhook.site</th></tr></thead>
   <tbody>
-    <tr><td>Instant URL, no signup</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-    <tr><td>Real-time feed (WebSocket)</td><td>Yes</td><td>Yes</td><td>Polling</td></tr>
-    <tr><td>Max stored webhooks (free)</td><td>1,000</td><td>50</td><td>20</td></tr>
-    <tr><td>Local tunnel (CLI)</td><td>Free</td><td>Paid</td><td>N/A</td></tr>
-    <tr><td>Open source</td><td>Yes (SSPL)</td><td>No</td><td>No</td></tr>
-    <tr><td>Self-hostable</td><td>Yes</td><td>No</td><td>No</td></tr>
-    <tr><td>Client-side tracking</td><td>None</td><td>Yes</td><td>Yes</td></tr>
-    <tr><td>Custom response (free)</td><td>Via CLI</td><td>Paid</td><td>Paid</td></tr>
+    <tr><td>Instant URL, no signup</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>Real-time feed</td><td>Yes (WebSocket)</td><td>Yes</td></tr>
+    <tr><td>Max stored webhooks (free)</td><td>1,000</td><td>50 (100 according to its docs)</td></tr>
+    <tr><td>Open source</td><td>Yes (SSPL)</td><td>Yes (MIT edition, without Custom Actions)</td></tr>
+    <tr><td>Self-hostable</td><td>Yes</td><td>Yes (Docker, MIT edition)</td></tr>
   </tbody>
 </table>
-<p>Hook0 Play stores up to 1,000 webhooks per URL for 24 hours. No captchas, no cookie banners, zero JavaScript analytics. Your webhook payloads stay between your browser and the server. The project is <a href="https://github.com/hook0/hook0" rel="noopener">open source</a> -- audit the code, contribute fixes, or run the entire stack on your own infrastructure with a single Docker Compose command.</p>
-<p>If you have been looking for a webhook.site alternative or a RequestBin alternative that does not track you or paywall basic features, this is it. Compare features in detail on the <a href="https://documentation.hook0.com/comparisons" rel="noopener">comparisons page</a>.</p>
+<p>Sources: <a href="https://github.com/webhooksite/webhook.site" rel="noopener">webhook.site on GitHub</a> and <a href="https://docs.webhook.site/" rel="noopener">its documentation</a>, read on 2026-11-24. Competitor features change: check their pages for current limits.</p>
+<p>With the Hook0 CLI, the response of your local server goes back to the sender. Hook0 Play stores up to 1,000 webhooks per URL for 24 hours. No captchas, no cookie banners, zero JavaScript analytics. Your webhook payloads stay between your browser and the server. The project is <a href="https://github.com/hook0/hook0" rel="noopener">open source</a> -- audit the code, contribute fixes, or run the entire stack on your own infrastructure with a single Docker Compose command.</p>
+<p>If you have been looking for a webhook.site alternative that does not track you, this is it. Compare features in detail on the <a href="https://documentation.hook0.com/comparisons" rel="noopener">comparisons page</a>.</p>
 
 <h2>Test Webhooks Locally with the Hook0 CLI</h2>
 <p>The web UI captures webhooks on a public URL, but during development those payloads need to reach the server on your laptop. Tools like ngrok require signup and an auth token. The Hook0 CLI is purpose-built for webhook forwarding and does not require registration.</p>
