@@ -25,7 +25,7 @@
     {"@type":"Question","name":"Is Hook0 Play free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Hook0 Play is completely free with no signup required. Generate a unique URL and start receiving webhooks instantly. The CLI tunnel for local testing is also free."}},
     {"@type":"Question","name":"How long are webhooks stored?","acceptedAnswer":{"@type":"Answer","text":"Webhooks are stored for up to 24 hours. Each URL keeps up to 1,000 webhooks; the oldest are evicted first when the limit is reached."}},
     {"@type":"Question","name":"Is my webhook data private?","acceptedAnswer":{"@type":"Answer","text":"Yes. Hook0 Play does not require an account and does not associate your webhook URL with any identity. Webhook data is stored server-side and automatically deleted after 24 hours. No client-side analytics are loaded on the page."}},
-    {"@type":"Question","name":"Can I test webhooks on localhost?","acceptedAnswer":{"@type":"Answer","text":"Yes. Install the Hook0 CLI and run hook0 play listen --forward http://localhost:3000/webhooks. All requests arriving at your Hook0 Play URL will be relayed to your local server in real-time."}},
+    {"@type":"Question","name":"Can I test webhooks on localhost?","acceptedAnswer":{"@type":"Answer","text":"Yes. Install the Hook0 CLI and run hook0 listen http://localhost:3000/webhooks. All requests arriving at your Hook0 Play URL will be relayed to your local server in real-time."}},
     {"@type":"Question","name":"What HTTP methods does Hook0 Play support?","acceptedAnswer":{"@type":"Answer","text":"All HTTP methods: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, and TRACE. Any request sent to your URL is captured regardless of method."}},
     {"@type":"Question","name":"Can I self-host Hook0 Play?","acceptedAnswer":{"@type":"Answer","text":"Yes. Hook0 is open source (SSPL license). You can run the entire stack including Hook0 Play on your own infrastructure with Docker or Kubernetes."}}
   ]
@@ -407,7 +407,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:transparent}
 
 <h2>Test Webhooks Locally with the Hook0 CLI</h2>
 <p>The web UI captures webhooks on a public URL, but during development those payloads need to reach the server on your laptop. Tools like ngrok require signup and an auth token. The Hook0 CLI is purpose-built for webhook forwarding and does not require registration.</p>
-<pre>hook0 play listen --forward http://localhost:3000/webhooks</pre>
+<pre>hook0 listen http://localhost:3000/webhooks</pre>
 <p>This connects to your Hook0 Play session and relays every incoming request to the specified local address. The request arrives at your local server with the original method, headers, and body intact. It shows up in your terminal, in the web UI, and your breakpoints fire in your IDE.</p>
 <p>The CLI also lets you control the status code and body returned to the webhook sender. Handy for testing retry logic: return a 500, watch how Stripe or GitHub retries, then switch to 200 and confirm the happy path.</p>
 <p>Install the CLI from the <a href="https://documentation.hook0.com/reference/cli" rel="noopener">Hook0 documentation</a>. It runs on macOS, Linux, and Windows.</p>
@@ -422,7 +422,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:transparent}
 <details data-test="faq-item"><summary>Is Hook0 Play free?</summary><div><p>Yes. No signup, no limits. Open the page, get a URL, start receiving webhooks. The CLI tunnel for local forwarding is free too.</p></div></details>
 <details data-test="faq-item"><summary>How long are webhooks stored?</summary><div><p>Webhooks are stored for up to 24 hours. Each URL keeps up to 1,000 webhooks; the oldest are evicted first when the limit is reached.</p></div></details>
 <details data-test="faq-item"><summary>Is my webhook data private?</summary><div><p>Yes. There is no account, so no identity is tied to your webhook URL. Data is stored server-side and automatically deleted after 24 hours. The page loads zero client-side analytics.</p></div></details>
-<details data-test="faq-item"><summary>Can I test webhooks on localhost?</summary><div><p>Yes. Install the Hook0 CLI and run <code>hook0 play listen --forward http://localhost:3000/webhooks</code>. Every request hitting your Hook0 Play URL gets relayed to your local server in real-time. See the <a href="https://documentation.hook0.com/reference/cli" rel="noopener">CLI documentation</a> to get started.</p></div></details>
+<details data-test="faq-item"><summary>Can I test webhooks on localhost?</summary><div><p>Yes. Install the Hook0 CLI and run <code>hook0 listen http://localhost:3000/webhooks</code>. Every request hitting your Hook0 Play URL gets relayed to your local server in real-time. See the <a href="https://documentation.hook0.com/reference/cli" rel="noopener">CLI documentation</a> to get started.</p></div></details>
 <details data-test="faq-item"><summary>What HTTP methods does Hook0 Play support?</summary><div><p>All HTTP methods: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, and TRACE. Any request sent to your URL is captured regardless of method.</p></div></details>
 <details data-test="faq-item"><summary>Can I self-host Hook0 Play?</summary><div><p>Yes. Hook0 is open source (SSPL license). You can run the entire stack including Hook0 Play on your own infrastructure with Docker or Kubernetes. See the <a href="https://documentation.hook0.com/self-hosting" rel="noopener">self-hosting documentation</a>.</p></div></details>
 
@@ -653,7 +653,7 @@ function updateUrlDisplay() {
   var url = getWebhookUrl(state.token);
   dom.webhookUrl.textContent = url;
   dom.curlExample.textContent = "curl -X POST " + url + " \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"hello\": \"world\"}'";
-  dom.cliExample.textContent = "hook0 play listen --forward http://localhost:3000/webhooks";
+  dom.cliExample.textContent = "hook0 listen http://localhost:3000/webhooks";
 }
 
 /* Copy */
