@@ -142,4 +142,31 @@ test.describe("Play Responsive Layout", () => {
 
     await context.close();
   });
+
+  test("mobile: connected header stays compact and still announces its status", async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 375, height: 667 },
+      baseURL: baseURL!,
+    });
+    const page = await context.newPage();
+    await page.goto("/");
+
+    // The accessibility tree, unlike the DOM text, loses a label hidden with display:none.
+    await expect(page.getByRole("banner")).toMatchAriaSnapshot(
+      `
+      - banner:
+        - alert: Connected
+    `,
+      { timeout: 15000 }
+    );
+
+    const headerBox = await page.getByRole("banner").boundingBox();
+    expect(headerBox).not.toBeNull();
+    expect(headerBox!.height).toBeLessThanOrEqual(64);
+
+    await context.close();
+  });
 });
