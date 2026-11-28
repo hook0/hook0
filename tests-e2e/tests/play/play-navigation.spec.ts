@@ -109,9 +109,14 @@ test.describe("Play Navigation - Mobile Menu", () => {
     await hamburger.click();
     await expect(mobileMenu).toBeVisible();
 
+    await expect(hamburger).toHaveAttribute("aria-expanded", "true");
+    await expect(mobileMenu.locator("a").first()).toBeFocused();
+
     // Press Escape
     await page.keyboard.press("Escape");
     await expect(mobileMenu).not.toBeVisible();
+    await expect(hamburger).toHaveAttribute("aria-expanded", "false");
+    await expect(hamburger).toBeFocused();
   });
 });
 

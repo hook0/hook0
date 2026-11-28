@@ -158,12 +158,33 @@ button{font-family:inherit;cursor:pointer;border:none;background:transparent}
 .mobile-menu .btn-cta{display:block;text-align:center;background:var(--color-primary);color:#fff;padding:10px 14px;border-radius:var(--radius-lg);font-size:14px;font-weight:600;text-decoration:none;margin-top:4px;transition:background .15s}
 .mobile-menu .btn-cta:hover{background:var(--color-primary-hover);text-decoration:none}
 .mobile-menu .mobile-sep{height:1px;background:var(--color-border);margin:4px 0}
+.conn-status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--color-text-secondary);padding:4px 10px;border-radius:var(--radius-full);background:var(--color-bg-tertiary)}
 @media(max-width:767px){
 .header-nav,.header-auth,.header-sep{display:none}
-.mobile-menu-btn{display:flex}
+.site-header{flex-wrap:wrap;gap:4px;padding:9px 12px}
+.site-header .logo{flex-shrink:0;white-space:nowrap}
+.mobile-menu-btn{display:flex;width:44px;height:44px;flex-shrink:0}
+.mobile-menu-btn:active{background:var(--color-bg-tertiary)}
+/* The actions join the header's own flex flow so that a long connection status can take a full
+   row of its own instead of squeezing the buttons. */
+.header-actions{display:contents}
+.header-actions>button{min-width:44px;min-height:44px;justify-content:center}
+.conn-status{margin-left:auto;padding:4px 6px}
+/* A full label does not fit next to the buttons. It stays readable by screen readers and comes
+   back on screen, on its own row, when there is something to act on (the retry button). The
+   square dot keeps "waiting" distinct from "connected" without relying on colour. */
+.conn-status:not(:has(.conn-refresh)) #connLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.conn-status:has(.conn-refresh){order:1;flex-basis:100%;flex-wrap:wrap;justify-content:center;margin-left:0}
+.conn-status:has(.conn-refresh)~#btnNew{margin-left:auto}
+.conn-dot.yellow{border-radius:1px}
+.conn-refresh{min-height:44px}
+}
+@media(max-width:359px){
+.site-header .logo span{display:none}
+.seo-content{padding-left:12px;padding-right:12px}
+.seo-content th,.seo-content td{padding:6px;overflow-wrap:anywhere}
 }
 
-.conn-status{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--color-text-secondary);padding:4px 10px;border-radius:var(--radius-full);background:var(--color-bg-tertiary)}
 .conn-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .conn-dot.green{background:var(--color-success)}
 .conn-dot.red{background:var(--color-danger)}
@@ -247,7 +268,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:transparent}
 .upsell .dismiss{margin-left:auto;color:var(--color-text-tertiary);font-size:18px;line-height:1;padding:2px 6px;border-radius:var(--radius-sm)}
 .upsell .dismiss:hover{color:var(--color-text-primary);background:var(--color-bg-elevated)}
 
-.seo-content{max-width:800px;margin:0 auto;padding:48px 20px}
+.seo-content{width:100%;max-width:800px;margin:0 auto;padding:48px 20px}
 .seo-content h2{font-size:24px;font-weight:700;color:var(--color-text-primary);margin:40px 0 16px;line-height:1.3}
 .seo-content h2:first-child{margin-top:0}
 .seo-content p{font-size:15px;color:var(--color-text-secondary);margin-bottom:12px;line-height:1.7}
@@ -301,7 +322,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:transparent}
     <a href="https://app.hook0.com/" class="btn btn-ghost btn-sm" rel="noopener" data-test="login-link">Login</a>
     <a href="https://app.hook0.com/register?utm_source=play&utm_medium=referral&utm_campaign=play-cta" class="btn-cta" rel="noopener" data-test="register-btn">Get Started &rarr;</a>
   </div>
-  <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu" data-test="mobile-menu-btn">
+  <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobileMenu" data-test="mobile-menu-btn">
     <span><i></i><i></i><i></i></span>
   </button>
   <div class="mobile-menu" id="mobileMenu" data-test="mobile-menu">
@@ -1126,23 +1147,26 @@ setInterval(function() {
 var mobileMenuBtn = document.getElementById("mobileMenuBtn");
 var mobileMenu = document.getElementById("mobileMenu");
 
+function setMobileMenu(open) {
+  mobileMenu.classList.toggle("open", open);
+  mobileMenuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
 mobileMenuBtn.addEventListener("click", function(e) {
   e.stopPropagation();
-  mobileMenu.classList.toggle("open");
-  mobileMenuBtn.setAttribute("aria-expanded", mobileMenu.classList.contains("open") ? "true" : "false");
+  var open = !mobileMenu.classList.contains("open");
+  setMobileMenu(open);
+  if (open) mobileMenu.querySelector("a").focus();
 });
 
 document.addEventListener("click", function(e) {
-  if (!mobileMenu.contains(e.target) && e.target !== mobileMenuBtn) {
-    mobileMenu.classList.remove("open");
-    mobileMenuBtn.setAttribute("aria-expanded", "false");
-  }
+  if (!mobileMenu.contains(e.target)) setMobileMenu(false);
 });
 
 document.addEventListener("keydown", function(e) {
   if (e.key === "Escape" && mobileMenu.classList.contains("open")) {
-    mobileMenu.classList.remove("open");
-    mobileMenuBtn.setAttribute("aria-expanded", "false");
+    setMobileMenu(false);
+    mobileMenuBtn.focus();
   }
 });
 

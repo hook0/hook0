@@ -121,4 +121,25 @@ test.describe("Play Responsive Layout", () => {
 
     await context.close();
   });
+
+  test("mobile: nothing overflows the viewport sideways", async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      viewport: { width: 375, height: 667 },
+      baseURL: baseURL!,
+    });
+    const page = await context.newPage();
+    await page.goto("/");
+
+    await expect(page.locator("#connLabel")).toHaveText(/(Connected|Polling)/, {
+      timeout: 15000,
+    });
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(overflow).toBe(0);
+    await expect(page.locator('[data-test="theme-toggle-btn"]')).toBeInViewport({ ratio: 1 });
+
+    await context.close();
+  });
 });
