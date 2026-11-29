@@ -106,8 +106,8 @@ fn is_hop_by_hop_header(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::target::forwarding_client;
     use super::*;
+    use crate::tunnel::forwarding_client;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::sync::mpsc;
 
@@ -140,6 +140,15 @@ mod tests {
         format!(
             "HTTP/1.1 307 Temporary Redirect\r\nlocation: {location}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
         )
+    }
+
+    /// Paths the relay and the CLI must judge alike, with the leading slash the relay adds.
+    fn shared_paths(key: &str) -> Vec<String> {
+        let shared = include_str!("../../../relay-path-vectors.json");
+        let mut parsed = serde_json::from_str::<serde_json::Value>(shared).expect("shared vectors");
+        let paths = serde_json::from_value::<Vec<String>>(parsed[key].take()).expect("path list");
+        assert!(!paths.is_empty());
+        paths.into_iter().map(|path| format!("/{path}")).collect()
     }
 
     fn relayed(path: &str, query: Option<&str>) -> ServerRequestData {
@@ -214,32 +223,34 @@ mod tests {
         let client = forwarding_client(false).expect("client");
         let target = format!("http://127.0.0.1:{port}/hooks");
 
-        for path in [
-            "/../admin",
-            "/a/../../admin",
-            "/./a",
-            "/a/..",
-            "/%2e%2e/admin",
-            "/.%2E/admin",
-            "/..%2fadmin",
-            "/..%5Cadmin",
-            "/\\..\\..\\admin",
-            "/.\t./admin",
-            "/.%09./admin",
-            "/.\n./admin",
-        ] {
-            let result = forward_request(&client, &target, &relayed(path, None)).await;
+        for path in shared_paths("refused") {
+            let result = forward_request(&client, &target, &relayed(&path, None)).await;
             assert!(result.is_err(), "path {path:?} must be refused");
         }
-
         assert!(received.try_recv().is_err());
+
+        for path in shared_paths("relayed") {
+            forward_request(&client, &target, &relayed(&path, None))
+                .await
+                .expect("forwarded");
+            let line = received.try_recv().expect("request received");
+            assert!(
+                line.starts_with("POST /hooks/"),
+                "path {path:?} left the target path: {line}"
+            );
+        }
     }
 
     #[tokio::test]
     async fn refuses_a_target_that_is_not_http() {
         let client = forwarding_client(false).expect("client");
-        let result = forward_request(&client, "localhost:3000", &relayed("/", None)).await;
-        assert!(result.is_err());
+        let error = forward_request(&client, "localhost:3000", &relayed("/", None))
+            .await
+            .expect_err("refused");
+        assert_eq!(
+            error.to_string(),
+            "Target URL must start with http:// or https://"
+        );
     }
 
     #[tokio::test]
@@ -279,6 +290,7 @@ mod tests {
             "an endless redirect must hit the hop limit"
         );
         assert_eq!(received.try_recv().expect("first"), "POST /a HTTP/1.1");
-        assert_eq!(received.try_recv().expect("second"), "POST /again HTTP/1.1");
+        let followed: Vec<String> = std::iter::from_fn(|| received.try_recv().ok()).collect();
+        assert_eq!(followed, vec!["POST /again HTTP/1.1"; 10]);
     }
 }

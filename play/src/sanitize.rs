@@ -102,8 +102,9 @@ fn is_tchar(b: u8) -> bool {
 /// being judged, with `\` counted as a separator: clients that append it as text let their URL
 /// parser treat `%2e` as a dot, `\` as a slash, and drop tabs and newlines.
 ///
-/// The CLI applies the same rule before forwarding. If the rule changes here, change
-/// `is_safe_path` in the `cli` crate too: the two crates share no runtime dependency.
+/// The CLI applies the same rule before forwarding, in `is_safe_path`: the two crates share no
+/// runtime dependency, so `relay-path-vectors.json` holds them to the same verdicts. Add every new
+/// case there.
 pub fn is_safe_relay_path(path: &str) -> bool {
     let decoded: Vec<u8> = percent_decode_str(path).collect();
 
@@ -122,41 +123,25 @@ pub fn is_valid_status_code(status: u16) -> bool {
 mod tests {
     use super::*;
 
+    fn shared_paths(key: &str) -> Vec<String> {
+        let shared = include_str!("../../relay-path-vectors.json");
+        let mut parsed = serde_json::from_str::<serde_json::Value>(shared).expect("shared vectors");
+        let paths = serde_json::from_value::<Vec<String>>(parsed[key].take()).expect("path list");
+        assert!(!paths.is_empty());
+        paths
+    }
+
     #[test]
     fn ordinary_sub_paths_are_relayed() {
-        for path in [
-            "",
-            "a",
-            "a/b/",
-            "a//b",
-            "v1.2/..hidden/...",
-            "with space",
-            "50%",
-            "caf\u{e9}",
-        ] {
-            assert!(is_safe_relay_path(path), "{path:?} is relayed");
+        for path in shared_paths("relayed") {
+            assert!(is_safe_relay_path(&path), "{path:?} is relayed");
         }
     }
 
     #[test]
     fn dot_segments_and_control_characters_are_not_relayed() {
-        for path in [
-            ".",
-            "..",
-            "../a",
-            "a/..",
-            "a/./b",
-            "%2e%2e/a",
-            ".%2E/a",
-            "..%2fa",
-            "..\\a",
-            "%2e%2e%5ca",
-            ".\t./a",
-            ".\n./a",
-            "a%00",
-            "a\u{7f}",
-        ] {
-            assert!(!is_safe_relay_path(path), "{path:?} is not relayed");
+        for path in shared_paths("refused") {
+            assert!(!is_safe_relay_path(&path), "{path:?} is not relayed");
         }
     }
 }

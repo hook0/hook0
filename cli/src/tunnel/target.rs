@@ -6,9 +6,9 @@
 //! rewrite the host or the port. Redirects sent back by the local application are bound to the
 //! origin for the same reason.
 //!
-//! The relay server applies the same path rule before accepting a webhook. If the rule changes
-//! here, change `is_safe_relay_path` in the `play` crate too: the two crates share no runtime
-//! dependency.
+//! The relay server applies the same path rule before accepting a webhook, in
+//! `is_safe_relay_path` of the `play` crate: the two crates share no runtime dependency, so
+//! `relay-path-vectors.json` holds them to the same verdicts. Add every new case there.
 
 use std::time::Duration;
 

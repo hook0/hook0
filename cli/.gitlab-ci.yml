@@ -15,6 +15,7 @@ cli.check:
         - api/**/*
         - Cargo.*
         - .gitlab-ci.yml
+        - relay-path-vectors.json
   services:
     - name: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/library/postgres:$PG_VERSION
       alias: postgres
