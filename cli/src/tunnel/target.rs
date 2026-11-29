@@ -45,8 +45,8 @@ pub fn forwarding_client(accept_invalid_certs: bool) -> reqwest::Result<reqwest:
 /// and `query` appended to the target's own query.
 ///
 /// Fails when the target is not an HTTP(S) URL, or when `path` is not absolute, holds a control
-/// character, or holds a `.` or `..` segment. The result always keeps the target's origin and
-/// stays under its path.
+/// character, or holds a `.` or `..` segment, with or without `;` parameters. The result always
+/// keeps the target's origin and stays under its path.
 pub fn request_url(target: &str, path: &str, query: Option<&str>) -> Result<Url> {
     let mut url = Url::parse(target).context("Invalid target URL")?;
     // A URL such as `localhost:3000` parses with `localhost` as its scheme, and silently ignores
@@ -77,7 +77,8 @@ pub fn request_url(target: &str, path: &str, query: Option<&str>) -> Result<Url>
 ///
 /// It is judged after one round of percent-decoding, with `\` counted as a separator: URL parsers
 /// treat `%2e` as a dot and `\` as a slash, drop tabs and newlines, and local servers may decode
-/// `%2F` before routing.
+/// `%2F` before routing. A segment is named by what precedes its first `;`, because some servers
+/// strip such parameters first and then read `..;x` as `..`.
 fn is_safe_path(path: &str) -> bool {
     let decoded: Vec<u8> = percent_decode_str(path).collect();
 
@@ -85,5 +86,6 @@ fn is_safe_path(path: &str) -> bool {
         && !decoded.iter().any(u8::is_ascii_control)
         && !decoded
             .split(|byte| matches!(byte, b'/' | b'\\'))
-            .any(|segment| segment == b"." || segment == b"..")
+            .filter_map(|segment| segment.split(|byte| *byte == b';').next())
+            .any(|name| name == b"." || name == b"..")
 }

@@ -143,7 +143,7 @@ hook0 listen 3000 --relay-url wss://relay.internal.example.com/ws --insecure
 hook0 listen https://staging.example.com/webhooks --allow-external
 ```
 
-**Paths and redirects:** the path of an incoming webhook is appended under the target's path. A webhook sent to `https://play.hook0.com/in/<token>/stripe` while `hook0 listen http://localhost:8080/api` runs reaches `http://localhost:8080/api/stripe`. A path with `.` or `..` segments or control characters, even percent-encoded, is refused: the relay answers `400 invalid_path`, and `listen` does not forward it. Redirects returned by your server are followed only on the same scheme, host and port. Any other redirect is reported as the response to the webhook.
+**Paths and redirects:** the path of an incoming webhook is appended under the target's path. A webhook sent to `https://play.hook0.com/in/<token>/stripe` while `hook0 listen http://localhost:8080/api` runs reaches `http://localhost:8080/api/stripe`. A path with `.` or `..` segments (including with `;` parameters, as in `..;x`) or control characters, even percent-encoded, is refused: the relay answers `400 invalid_path`, and `listen` does not forward it. Redirects returned by your server are followed only on the same scheme, host and port. Any other redirect is reported as the response to the webhook.
 
 ### Interactive testing
 

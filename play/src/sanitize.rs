@@ -100,7 +100,9 @@ fn is_tchar(b: u8) -> bool {
 /// `path` is the router's already decoded capture. Clients append it under a path of their own, so
 /// it must hold no control character and no `.` or `..` segment. It is decoded once more before
 /// being judged, with `\` counted as a separator: clients that append it as text let their URL
-/// parser treat `%2e` as a dot, `\` as a slash, and drop tabs and newlines.
+/// parser treat `%2e` as a dot, `\` as a slash, and drop tabs and newlines. A segment is named by
+/// what precedes its first `;`, because some local servers strip such parameters first and then
+/// read `..;x` as `..`.
 ///
 /// The CLI applies the same rule before forwarding, in `is_safe_path`: the two crates share no
 /// runtime dependency, so `relay-path-vectors.json` holds them to the same verdicts. Add every new
@@ -111,7 +113,8 @@ pub fn is_safe_relay_path(path: &str) -> bool {
     !decoded.iter().any(u8::is_ascii_control)
         && !decoded
             .split(|byte| matches!(byte, b'/' | b'\\'))
-            .any(|segment| segment == b"." || segment == b"..")
+            .filter_map(|segment| segment.split(|byte| *byte == b';').next())
+            .any(|name| name == b"." || name == b"..")
 }
 
 /// Validate an HTTP status code is within valid range
