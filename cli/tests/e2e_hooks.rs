@@ -249,3 +249,72 @@ async fn test_multiple_methods_forwarded() {
     // Cleanup
     child.kill().await.ok();
 }
+
+/// Send `target` as the request line's path, byte for byte: HTTP client libraries resolve dot
+/// segments before sending, so they cannot produce the requests under test.
+async fn send_raw_post(addr: std::net::SocketAddr, target: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut stream = tokio::net::TcpStream::connect(addr)
+        .await
+        .expect("Failed to connect to hooks server");
+    let request = format!(
+        "POST {target} HTTP/1.1\r\nhost: {addr}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+    );
+    stream
+        .write_all(request.as_bytes())
+        .await
+        .expect("Failed to write request");
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .await
+        .expect("Failed to read response");
+    response
+}
+
+/// The relay accepts sub-paths but neither stores nor forwards one that climbs out of its parent.
+#[tokio::test]
+async fn test_dot_segments_are_refused_by_relay() {
+    let (hooks_addr, state) = start_hooks_server().await;
+    let base_url = format!("http://{}", hooks_addr);
+    let echo_addr = start_echo_server(EchoConfig {
+        status: StatusCode::OK,
+        body: String::new(),
+        headers: vec![],
+    })
+    .await;
+    let relay_url = format!("ws://{}/ws", hooks_addr);
+    let mut child = spawn_cli(echo_addr.port(), &relay_url, &[]);
+    let token = timeout(
+        Duration::from_secs(10),
+        wait_for_connection(&state, Duration::from_secs(10)),
+    )
+    .await
+    .expect("CLI connection timed out");
+
+    for path in [
+        "../admin",
+        "%2e%2e/admin",
+        "%252e%252e/admin",
+        "a/..%2f..%2fadmin",
+        ".%09./admin",
+    ] {
+        let response = send_raw_post(hooks_addr, &format!("/in/{token}/{path}")).await;
+        assert!(
+            response.starts_with("HTTP/1.1 400"),
+            "path {path:?} must be refused, got: {response}"
+        );
+        assert!(response.contains("invalid_path"), "{response}");
+    }
+
+    let response = send_raw_post(hooks_addr, &format!("/in/{token}/stripe/v1.2")).await;
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+
+    let webhooks =
+        wait_for_n_webhooks_with_response(&base_url, &token, 1, Duration::from_secs(10)).await;
+    assert_eq!(webhooks.len(), 1, "only the accepted webhook is stored");
+    assert_eq!(webhooks[0]["path"], "/stripe/v1.2");
+
+    child.kill().await.ok();
+}

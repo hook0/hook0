@@ -298,6 +298,23 @@ pub async fn webhook_receiver_with_path(
             .into_response();
     }
 
+    if !sanitize::is_safe_relay_path(&path) {
+        audit::log_audit(
+            audit::AuditEvent::InvalidPath,
+            Some(&token),
+            Some(&ip),
+            "dot segment or control character",
+        );
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "invalid_path",
+                "message": "Path must not contain '.' or '..' segments or control characters"
+            })),
+        )
+            .into_response();
+    }
+
     // Convert headers to HashMap and sanitize
     let raw_headers: HashMap<String, String> = headers
         .iter()

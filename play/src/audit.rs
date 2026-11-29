@@ -21,6 +21,7 @@ pub enum AuditEvent {
     PayloadTooLarge,
     HeaderSanitizationFailed,
     ResponseValidationFailed,
+    InvalidPath,
 }
 
 impl std::fmt::Display for AuditEvent {
@@ -42,6 +43,7 @@ impl std::fmt::Display for AuditEvent {
             Self::PayloadTooLarge => write!(f, "payload_too_large"),
             Self::HeaderSanitizationFailed => write!(f, "header_sanitization_failed"),
             Self::ResponseValidationFailed => write!(f, "response_validation_failed"),
+            Self::InvalidPath => write!(f, "invalid_path"),
         }
     }
 }

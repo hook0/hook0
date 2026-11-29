@@ -12,7 +12,7 @@ use tracing::{debug, warn};
 use crate::Cli;
 use crate::tunnel::{
     ClientMessage, ConnectionInfo, READ_TIMEOUT, ServerMessage, SessionEnd, forward_request,
-    generate_token, reconnect_loop,
+    forwarding_client, generate_token, reconnect_loop,
 };
 
 /// Default hooks relay server URL
@@ -120,10 +120,7 @@ pub async fn execute(_cli: &Cli, args: &ListenArgs) -> Result<()> {
     let use_tui = false;
 
     // Create HTTP client for forwarding
-    let http_client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .tls_danger_accept_invalid_certs(args.insecure)
-        .build()?;
+    let http_client = forwarding_client(args.insecure)?;
 
     let ping_interval = Duration::from_secs(args.ping_interval);
     let relay_url = args.relay_url.clone();
@@ -428,19 +425,48 @@ fn parse_target_url(target: &str) -> Result<String> {
 }
 
 /// Check if a URL points to localhost
+///
+/// The host is read by the same URL parser that sends the request, so userinfo or another
+/// authority trick cannot make the two disagree. An unparsable URL is not local.
 fn is_localhost_url(url: &str) -> bool {
-    // Strip scheme
-    let host_part = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-        .unwrap_or(url);
+    reqwest::Url::parse(url).is_ok_and(|url| {
+        matches!(
+            url.host_str(),
+            Some("localhost" | "127.0.0.1" | "[::1]" | "0.0.0.0")
+        )
+    })
+}
 
-    // Strip path and port
-    let host = host_part.split('/').next().unwrap_or(host_part);
-    let host = host.split(':').next().unwrap_or(host);
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    matches!(
-        host,
-        "localhost" | "127.0.0.1" | "::1" | "[::1]" | "0.0.0.0"
-    )
+    #[test]
+    fn localhost_targets_are_recognised() {
+        for url in [
+            "http://localhost",
+            "http://localhost:3000/hooks",
+            "https://LOCALHOST:3000",
+            "http://127.0.0.1:8080",
+            "http://[::1]:3000",
+            "http://0.0.0.0:3000",
+        ] {
+            assert!(is_localhost_url(url), "{url} is local");
+        }
+    }
+
+    #[test]
+    fn other_hosts_are_not_local() {
+        for url in [
+            "http://example.com",
+            "http://localhost.example.com",
+            "http://localhost:3000@example.com",
+            "http://localhost@example.com/hooks",
+            "http://example.com/localhost",
+            "http://example.com?host=localhost",
+            "not a url",
+        ] {
+            assert!(!is_localhost_url(url), "{url} is not local");
+        }
+    }
 }
