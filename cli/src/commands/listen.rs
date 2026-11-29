@@ -299,17 +299,15 @@ async fn handle_server_message(
     match msg {
         ServerMessage::Request { data, .. } => {
             let request_id = data.id.clone();
-            let method = data.method.clone();
-            let path = data.path.clone();
 
             // Display incoming request
             print!(
                 "  {} {} {}{}",
                 style("←").cyan(),
-                style(&method).bold(),
-                path,
+                style(printable(&data.method)).bold(),
+                printable(&data.path),
                 if let Some(ref q) = data.query {
-                    format!("?{}", q)
+                    format!("?{}", printable(q))
                 } else {
                     String::new()
                 }
@@ -394,6 +392,20 @@ async fn handle_server_message(
     }
 
     Ok(None)
+}
+
+/// Text chosen by a webhook sender, with its control characters escaped so that the terminal shows
+/// them instead of obeying them.
+fn printable(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
 }
 
 /// Run TUI mode — the TUI owns its own reconnection loop and stays alive throughout.

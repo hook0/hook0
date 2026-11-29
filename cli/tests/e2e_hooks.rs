@@ -318,3 +318,45 @@ async fn test_dot_segments_are_refused_by_relay() {
 
     child.kill().await.ok();
 }
+
+/// A webhook sender chooses the query: its control characters must not reach the terminal.
+#[tokio::test]
+async fn test_control_characters_are_not_printed_to_the_terminal() {
+    use tokio::io::AsyncReadExt;
+
+    let (hooks_addr, state) = start_hooks_server().await;
+    let base_url = format!("http://{}", hooks_addr);
+    let echo_addr = start_echo_server(EchoConfig {
+        status: StatusCode::OK,
+        body: String::new(),
+        headers: vec![],
+    })
+    .await;
+    let relay_url = format!("ws://{}/ws", hooks_addr);
+    let mut child = spawn_cli(echo_addr.port(), &relay_url, &[]);
+    let token = timeout(
+        Duration::from_secs(10),
+        wait_for_connection(&state, Duration::from_secs(10)),
+    )
+    .await
+    .expect("CLI connection timed out");
+
+    let response = send_raw_post(hooks_addr, &format!("/in/{token}/a?q=%1b%5D0%3Bx%07")).await;
+    assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+    wait_for_webhook_with_response(&base_url, &token, Duration::from_secs(10)).await;
+
+    child.kill().await.expect("CLI stops");
+    let mut printed = String::new();
+    child
+        .stdout
+        .take()
+        .expect("stdout is piped")
+        .read_to_string(&mut printed)
+        .await
+        .expect("CLI output");
+    assert!(
+        printed.contains(r"/a?q=\u{1b}]0;x\u{7}"),
+        "the request is shown with its control characters escaped: {printed:?}"
+    );
+    assert!(!printed.contains("\u{1b}]"), "{printed:?}");
+}
