@@ -11,7 +11,9 @@ use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::protocol::Message;
 use tracing::{debug, warn};
 
-use crate::tunnel::{ClientMessage, READ_TIMEOUT, ServerMessage, forward_request, generate_token};
+use crate::tunnel::{
+    ClientMessage, READ_TIMEOUT, ServerMessage, forward_request, forwarding_client, generate_token,
+};
 
 use super::app::{ConnectionStatus, WebhookEvent};
 use super::echo_server::start_echo_server;
@@ -64,10 +66,7 @@ pub async fn run_example_tui(
     };
 
     let mut app = ExampleApp::new(echo_url.clone());
-    let http_client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()
-        .expect("failed to build HTTP client");
+    let http_client = forwarding_client(false).expect("failed to build HTTP client");
 
     let result = run_example_reconnect_loop(
         &mut terminal,

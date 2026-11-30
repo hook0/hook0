@@ -1,5 +1,6 @@
 //! Header and input sanitization
 
+use percent_encoding::percent_decode_str;
 use std::collections::HashMap;
 use thiserror::Error;
 
@@ -94,7 +95,56 @@ fn is_tchar(b: u8) -> bool {
     )
 }
 
+/// Whether a webhook sub-path may be relayed to a client's local server.
+///
+/// `path` is the router's already decoded capture. Clients append it under a path of their own, so
+/// it must hold no control character and no `.` or `..` segment. It is decoded once more before
+/// being judged, with `\` counted as a separator: clients that append it as text let their URL
+/// parser treat `%2e` as a dot, `\` as a slash, and drop tabs and newlines. A segment is named by
+/// what precedes its first `;`, because some local servers strip such parameters first and then
+/// read `..;x` as `..`.
+///
+/// The CLI applies the same rule before forwarding, in `is_safe_path`: the two crates share no
+/// runtime dependency, so `relay-path-vectors.json` holds them to the same verdicts. Add every new
+/// case there.
+pub fn is_safe_relay_path(path: &str) -> bool {
+    let decoded: Vec<u8> = percent_decode_str(path).collect();
+
+    !decoded.iter().any(u8::is_ascii_control)
+        && !decoded
+            .split(|byte| matches!(byte, b'/' | b'\\'))
+            .filter_map(|segment| segment.split(|byte| *byte == b';').next())
+            .any(|name| name == b"." || name == b"..")
+}
+
 /// Validate an HTTP status code is within valid range
 pub fn is_valid_status_code(status: u16) -> bool {
     (100..=599).contains(&status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shared_paths(key: &str) -> Vec<String> {
+        let shared = include_str!("../../relay-path-vectors.json");
+        let mut parsed = serde_json::from_str::<serde_json::Value>(shared).expect("shared vectors");
+        let paths = serde_json::from_value::<Vec<String>>(parsed[key].take()).expect("path list");
+        assert!(!paths.is_empty());
+        paths
+    }
+
+    #[test]
+    fn ordinary_sub_paths_are_relayed() {
+        for path in shared_paths("relayed") {
+            assert!(is_safe_relay_path(&path), "{path:?} is relayed");
+        }
+    }
+
+    #[test]
+    fn dot_segments_and_control_characters_are_not_relayed() {
+        for path in shared_paths("refused") {
+            assert!(!is_safe_relay_path(&path), "{path:?} is not relayed");
+        }
+    }
 }

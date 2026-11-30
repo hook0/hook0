@@ -8,6 +8,7 @@ play.check:
         - play/**/*
         - Cargo.*
         - .gitlab-ci.yml
+        - relay-path-vectors.json
   before_script:
     - rustc --version && cargo --version
     - rustup component add clippy rustfmt
