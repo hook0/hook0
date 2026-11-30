@@ -227,6 +227,18 @@ MCP resources provide direct access to Hook0 data through URI-based navigation. 
 | `hook0://events/{id}` | Single event details |
 | `hook0://events/{id}/attempts` | Delivery attempts for an event |
 
+`{id}` is the UUID of the application or of the event. Any other address is answered as not found.
+
+---
+
+## Withheld Values
+
+No answer of this server carries a subscription's credentials, whatever the token allows: the signing secret is removed, the values of the destination headers are replaced by `[redacted]` (their names are kept), and so is a user or password written in the destination URL. The rest of the URL is returned, so put destination credentials in a header rather than in the path or query string. This limits what the server answers, not what the token can read.
+
+When the API refuses a `subscriptions.create` or `subscriptions.update` call, the assistant gets the status and the name of the problem only, because the detail may quote the destination.
+
+A subscription update replaces the whole subscription. A `subscriptions.create` or `subscriptions.update` call carrying a withheld marker is refused: give the assistant the real values, or make the change in the dashboard.
+
 ---
 
 ## Guided Prompts
@@ -322,7 +334,7 @@ Done! Created webhook subscription:
 - **Target:** https://api.myapp.com/webhooks
 - **Events:** order.* (all order events)
 - **Status:** Enabled
-- **Secret:** wh_sec_xxx... (save this for signature verification)
+- **Signing secret:** copy it from the subscription's page in the Hook0 dashboard, you need it to verify signatures
 
 The webhook is now active and will receive events immediately.
 ```

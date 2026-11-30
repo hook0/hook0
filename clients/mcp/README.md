@@ -90,6 +90,26 @@ Set `HOOK0_READ_ONLY=true` for safe observability access. The thirteen read tool
 
 ---
 
+## What is withheld from the assistant
+
+Whatever the token allows, the answers of this server leave out the credentials of a subscription. This limits what the server answers, not what the token can read.
+
+| Field | What the assistant gets |
+|---|---|
+| `secret` (webhook signing secret) | Nothing: the field is removed. Read it on the subscription's page in the Hook0 dashboard |
+| `target.headers` | The header names, each value replaced by `[redacted]` |
+| `target.url` with a user or password | The URL with that part replaced by `redacted` |
+
+The rest of the URL is returned, so a credential written into its path or query string is returned with it: put destination credentials in a header. A `subscriptions.create` or `subscriptions.update` call carrying one of these markers is refused, so that a value read here is never written over the real one. When the API refuses such a call, the status and the name of the problem are reported without the detail, which may quote the destination.
+
+---
+
+## Logs
+
+The server logs to standard error, at the level `RUST_LOG` asks for (`info` by default). Destination header values and signing secrets are not logged at any level: the binary holds the underlying protocol library, which echoes what it receives, to warnings and errors whatever `RUST_LOG` asks. Identifiers and names that travel in a request address are logged with it. A program embedding the crate gets the same filter by adding `hook0_mcp::keeps_arguments_out` to its subscriber, and should not print the error `serve` returns, which can quote the message received.
+
+---
+
 ## Protocol revisions
 
 MCP is versioned by dated revisions, and a client and a server settle on one during `initialize`. This server implements:
@@ -175,6 +195,8 @@ Retrying one delivery attempt on its own is not among them. `requestAttempts.get
 | `hook0://applications/{id}/event_types` | App event types |
 | `hook0://events/{id}` | Event details |
 | `hook0://events/{id}/attempts` | Delivery attempt history |
+
+`{id}` is the UUID of the application or of the event. Any other address is answered as not found.
 
 ---
 

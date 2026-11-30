@@ -284,7 +284,8 @@ impl Hook0Client {
             let error_body = response.text().await.unwrap_or_default();
             let message = refusal(&error_body);
 
-            warn!("API error: {} {} - {}", status.as_u16(), url, message);
+            // The refusal is left to the caller: it can quote what the request carried.
+            warn!("API error: {} {}", status.as_u16(), url);
 
             Err(Hook0McpError::Api {
                 status: status.as_u16(),

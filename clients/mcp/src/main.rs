@@ -8,6 +8,7 @@
 
 use hook0_mcp::{Config, Hook0Client, Hook0McpServer, Transport};
 use rmcp::ServiceExt;
+use rmcp::service::ServerInitializeError;
 use rmcp::transport::stdio;
 use std::process::ExitCode;
 use tracing::{error, info};
@@ -99,6 +100,9 @@ async fn main() -> ExitCode {
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
         )
+        .with(tracing_subscriber::filter::filter_fn(
+            hook0_mcp::keeps_arguments_out,
+        ))
         .init();
 
     // Load configuration
@@ -148,6 +152,11 @@ async fn main() -> ExitCode {
                         ExitCode::FAILURE
                     }
                 },
+                // This one quotes the message that arrived, arguments and all.
+                Err(ServerInitializeError::ExpectedInitializeRequest(_)) => {
+                    error!("Failed to start server: the client did not begin with `initialize`");
+                    ExitCode::FAILURE
+                }
                 Err(e) => {
                     error!("Failed to start server: {}", e);
                     ExitCode::FAILURE
