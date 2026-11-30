@@ -100,7 +100,7 @@ Whatever the token allows, the answers of this server leave out the credentials 
 | `target.headers` | The header names, each value replaced by `[redacted]` |
 | `target.url` with a user or password | The URL with that part replaced by `redacted` |
 
-The rest of the URL is returned, so a credential written into its path or query string is returned with it: put destination credentials in a header. A `subscriptions.create` or `subscriptions.update` call carrying one of these markers is refused, so that a value read here is never written over the real one. When the API refuses such a call, the status and the name of the problem are reported without the detail, which may quote the destination.
+The rest of the URL is returned, so a credential written into its path or query string is returned with it: put destination credentials in a header. A `subscriptions.create` or `subscriptions.update` call carrying one of these markers is refused, so that a value read here is never written over the real one. When the API refuses a create or update call, the status and the name of the problem are reported without the detail, which may quote the destination.
 
 ---
 
