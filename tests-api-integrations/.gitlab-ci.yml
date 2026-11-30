@@ -24,6 +24,9 @@ api-integration-tests.build:
         - docker-compose.yaml
         - smoke/**/*
         - clients/sdkgen/src/targets/**/*
+        # Not a source either. `cli.check` needs the binaries and also runs on the path test
+        # vectors its tests share with `play.check`.
+        - relay-path-vectors.json
         - .gitlab-ci.yml
   before_script:
     - rustc --version && cargo --version
