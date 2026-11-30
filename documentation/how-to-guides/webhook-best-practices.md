@@ -46,7 +46,7 @@ The free Hook0 Cloud plan signs and retries 100 events a day, with no credit car
 Every outgoing webhook should include an HMAC-SHA256 signature in the headers. This lets consumers verify the payload hasn't been tampered with. Include a timestamp in the signed string so that a captured request cannot be replayed later. Hook0's header carries the timestamp (`t`), the names of the signed headers (`h`) and the signature (`v1`):
 
 ```
-X-Hook0-Signature: t=1765443663,h=content-type x-event-id,v1=85da0586ae0b711d...
+X-Hook0-Signature: t=1765443663,h=content-type x-event-id x-event-type,v1=85da0586ae0b711d...
 ```
 
 Generate the signature from the raw request body using the shared secret. Never sign a re-serialized version of the payload; byte differences will break verification.

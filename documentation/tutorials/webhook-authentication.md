@@ -80,7 +80,7 @@ Using API keys or tokens in HTTP headers.
 Hook0 signs every webhook request with HMAC-SHA256. The default signature version is **v1**, which includes selected headers:
 
 ```
-X-Hook0-Signature: t=1765443663,h=content-type x-custom-header,v1=85da0586ae0b711d...
+X-Hook0-Signature: t=1765443663,h=content-type x-custom-header x-event-id x-event-type,v1=85da0586ae0b711d...
 ```
 
 ### Signature Components

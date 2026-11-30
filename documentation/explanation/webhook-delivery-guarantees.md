@@ -43,13 +43,13 @@ Lost events are silent. You won't know what you missed until a customer reports 
 
 Every [event](/concepts/events) in Hook0 carries a unique `event_id` (UUID). You can use it as an idempotency key: store processed IDs and skip events you have already seen.
 
-The Python example below shows the basic shape. The `event_id` comes from the `X-Hook0-EventId` header:
+The Python example below shows the basic shape. The `event_id` comes from the `X-Event-Id` header:
 
 ### Python
 
 ```python
 def handle_webhook(request):
-    event_id = request.headers["X-Hook0-EventId"]
+    event_id = request.headers["X-Event-Id"]
 
     if db.event_already_processed(event_id):
         return Response(status=200)  # Acknowledge but skip
@@ -65,7 +65,7 @@ Same idea in Node.js, using `.then()` chains:
 
 ```javascript
 app.post("/webhook", (req, res) => {
-  const eventId = req.headers["x-hook0-eventid"];
+  const eventId = req.headers["x-event-id"];
 
   db.checkProcessed(eventId)
     .then((alreadyProcessed) => {
