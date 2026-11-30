@@ -152,10 +152,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Hook0Client::new(&config)?;
     let server = Hook0McpServer::new(client, config.read_only);
 
-    server.serve(stdio()).await?.waiting().await?;
+    // The error of `serve` can quote the message received, so it is replaced rather than returned.
+    let running = server
+        .serve(stdio())
+        .await
+        .map_err(|_| "the MCP handshake failed")?;
+    running.waiting().await?;
     Ok(())
 }
 ```
+
+A program that installs a log subscriber adds the [filter keeping call arguments out of the logs](https://gitlab.com/hook0/hook0/-/tree/master/clients/mcp#logs) to it.
 
 `Config::from_env` reads the same variables the binary does, and its fields are public, so an embedding whose configuration comes from somewhere else builds one directly instead. `Hook0McpServer::new` takes the read-only flag separately from the configuration it came out of, which is what lets one process serve a restricted server off an unrestricted configuration.
 
