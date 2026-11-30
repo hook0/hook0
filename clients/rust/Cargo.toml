@@ -18,7 +18,7 @@ tracing = { version = "0.1.44", features = ["log"] }
 reqwest = { version = "0.13.5", features = ["hickory-dns", "json", "query"], optional = true }
 serde = { version = "1.0.229", features = ["derive"], optional = true }
 serde_json = { version = "1.0.154", optional = true }
-sha2 = { version = "0.11.1", optional = true }
+sha2 = { version = "0.11.3", optional = true }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["time"], optional = true }
 url = { version = "2.5.9", features = ["serde"], optional = true }
