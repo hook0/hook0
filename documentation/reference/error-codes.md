@@ -453,7 +453,7 @@ All API errors follow this structure (RFC 7807):
   "type": "https://documentation.hook0.com/reference/error-codes#organizationisnotempty",
   "id": "OrganizationIsNotEmpty",
   "title": "Organization is not empty",
-  "detail": "Organizations that contain at least an application cannot be deleted; applications must be deleted first. If you believe this is a mistake, please contact the Hook0 support team.",
+  "detail": "Organizations that contain at least an application cannot be deleted; applications must be deleted first. Free organizations whose applications received events today, deleted ones included, can only be deleted from tomorrow. If you believe this is a mistake, please contact the Hook0 support team.",
   "status": 409
 }
 ```
