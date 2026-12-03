@@ -42,11 +42,14 @@ module.exports = {
   'hook0-vs-svix': { fr: 'hook0-vs-svix', de: 'hook0-vs-svix' },
   'svix-alternatives': { fr: 'alternatives-a-svix', de: 'svix-alternativen' },
   'hook0-vs-hookdeck': { fr: 'hook0-vs-hookdeck', de: 'hook0-vs-hookdeck' },
-  // EN-only pilot: per-provider "<Provider> Webhook Tester" pages (WR2). No fr/de
-  // variants — the empty map renders only the English page. Localize only if these
-  // rank (test-and-scale).
-  'stripe-webhook-tester': {},
+  // Per-provider "<Provider> Webhook Tester" pages. FR leads with the French noun
+  // ("testeur webhook stripe"); DE searches the English compound as is.
+  // New localized pages ship at most two per day, so a provider whose FR/DE
+  // file already exists in locales/ may still have no entry here: no entry, no page.
+  'stripe-webhook-tester': { fr: 'testeur-webhook-stripe', de: 'stripe-webhook-tester' },
+  // FR/DE ready in locales/: fr 'testeur-webhook-github', de 'github-webhook-tester'.
   'github-webhook-tester': {},
+  // FR/DE ready in locales/: fr 'testeur-webhook-shopify', de 'shopify-webhook-tester'.
   'shopify-webhook-tester': {},
   // Localized on measured vocabulary rather than on a literal translation: FR
   // types "serveur mcp" (Suggest completes it with "c'est quoi", "claude",

@@ -24,6 +24,10 @@ module.exports = {
       { title: 'Keine Anmeldung, keine Installation', body: 'Läuft sofort im Browser. Kein Account, kein CLI-Tool, kein Docker-Setup nötig zum Starten.' },
     ],
   },
+  providers: {
+    h2: 'Du testest einen Webhook von Stripe, GitHub oder Shopify?',
+    intro: 'Jeder Anbieter signiert seine Zustellungen anders. Diese Seiten zeigen für jeden die genauen Header, den signierten String und die Testbefehle.',
+  },
   toProduction: {
     h2: 'Vom Test zur Produktion in 5 Minuten',
     subtitle: 'Wenn du bereit für Webhooks in Produktion bist, übernimmt Hook0 die Wiederholungsversuche, HMAC-Signaturen, Zustell-Monitoring und Multi-Tenant-Routing. Start mit dem kostenlosen Tarif, keine Kreditkarte nötig.',

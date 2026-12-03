@@ -39,6 +39,8 @@
 - [Serveur MCP webhook pour agents IA (FR)](https://www.hook0.com/fr/serveur-mcp-webhook): Page française, serveur MCP et webhooks pour agents IA.
 - [Webhook gratuit (FR)](https://www.hook0.com/fr/webhook-gratuit): Page française, les trois options gratuites (testeur sans compte, serveur SSPL-1.0 auto-hébergé, offre cloud gratuite).
 - [Kostenlose Webhooks (DE)](https://www.hook0.com/de/webhook-kostenlos): German page, die drei kostenlosen Wege (Tester ohne Konto, selbst gehosteter SSPL-1.0-Server, kostenloser Cloud-Tarif).
+- [Testeur de webhook Stripe (FR)](https://www.hook0.com/fr/testeur-webhook-stripe): Page française, le corps brut et le header Stripe-Signature pour que la vérification whsec_ passe.
+- [Stripe-Webhook-Tester (DE)](https://www.hook0.com/de/stripe-webhook-tester): German page, Raw Body und Stripe-Signature-Header, damit die whsec_-Prüfung stimmt.
 
 ## Comparisons
 - [Hook0 vs Svix](https://www.hook0.com/hook0-vs-svix)

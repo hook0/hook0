@@ -3,12 +3,39 @@
 // (Stripe, GitHub, Shopify). Every provider-specific string comes from locals.t,
 // populated by getPageLocals in the page template. play.hook0.com is the
 // receive-and-inspect tool every CTA points to.
+//
+// The same body renders in every locale listed for the page in slugs.js, so
+// internal links go through getPath: a relative "./webhook-playground" on a
+// /fr/ page would point at an English slug that does not exist under /fr/. A
+// target page with no version in the current locale returns '' and its link
+// is dropped rather than sending a French or German reader to a 404.
 var t = locals.t;
-var __providers = [
-  { slug: 'stripe-webhook-tester', label: 'Stripe Webhook Tester' },
-  { slug: 'github-webhook-tester', label: 'GitHub Webhook Tester' },
-  { slug: 'shopify-webhook-tester', label: 'Shopify Webhook Tester' },
-];
+var __lang = locals.pageLang || 'en';
+var __h = locals.i18nHelpers;
+function __href(enSlug) {
+  if (!__h) return __lang === 'en' ? './' + enSlug : '';
+  return __h.getPath(enSlug, __lang);
+}
+// UI labels: page locale first, English fallback so the EN pages keep their copy.
+var __ui = Object.assign({
+  step: 'Step',
+  related: 'Related',
+  tool: 'Webhook Tester Tool',
+  playground: 'Webhook Playground',
+  free: 'Free Webhooks',
+}, t.ui || {});
+// Sibling provider pages. The label is that page's hero eyebrow in the current
+// locale, so adding a provider means adding its slug here and its locale files.
+var __pages = (__h && __h.getLocale(__lang).pages) || {};
+var __providers = ['stripe-webhook-tester', 'github-webhook-tester', 'shopify-webhook-tester']
+  .filter(function (slug) { return slug !== t.slug; })
+  .map(function (slug) {
+    var p = __pages[slug] || {};
+    return { href: __href(slug), label: (p.hero && p.hero.eyebrow) || slug };
+  })
+  .filter(function (p) { return p.href; });
+var __playgroundHref = __href('webhook-playground');
+var __freeHref = __href('webhook-free');
 %>
 <!-- Hero -->
 <section class="relative gradient-hero overflow-hidden py-20 sm:py-28">
@@ -17,7 +44,6 @@ var __providers = [
     <div class="blur-circle blur-circle--green w-80 h-80 top-1/2 -right-40"></div>
 
     <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <span class="section__eyebrow"><%= t.hero.eyebrow %></span>
         <h1 class="mt-4 text-display-xl text-white">
             <%= t.hero.h1Before %>
             <span class="block text-gradient-green"><%= t.hero.h1Accent %></span>
@@ -31,7 +57,7 @@ var __providers = [
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
                 </svg>
             </a>
-            <a href="./webhook-playground" class="btn btn--secondary btn--lg" onclick="trackEvent('CTA', 'Click', '<%= t.track %>-hero-generic')">
+            <a href="<%= __playgroundHref %>" class="btn btn--secondary btn--lg" onclick="trackEvent('CTA', 'Click', '<%= t.track %>-hero-generic')">
                 <%= t.hero.ctaSecondary %>
             </a>
         </div>
@@ -46,7 +72,6 @@ var __providers = [
     <div class="absolute inset-0 grid-pattern opacity-20"></div>
     <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12 animate-on-scroll">
-            <span class="section__eyebrow"><%= t.steps.eyebrow %></span>
             <h2 class="mt-4 text-display font-bold text-white"><%= t.steps.h2 %></h2>
             <p class="mt-4 text-body text-gray-400 max-w-2xl mx-auto"><%- t.steps.intro %></p>
         </div>
@@ -54,7 +79,7 @@ var __providers = [
         <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-8 stagger-children">
             <% t.steps.items.forEach(function (s, i) { %>
             <div class="animate-on-scroll card card--glow p-6 flex flex-col">
-                <div class="text-sm font-semibold text-indigo-400 mb-2">Step <%= i + 1 %></div>
+                <div class="text-sm font-semibold text-indigo-400 mb-2"><%= __ui.step %> <%= i + 1 %></div>
                 <h3 class="text-lg font-semibold text-white mb-2"><%= s.title %></h3>
                 <p class="text-gray-400 text-sm flex-1"><%- s.body %></p>
             </div>
@@ -69,7 +94,6 @@ var __providers = [
     <div class="blur-circle blur-circle--green w-64 h-64 top-1/4 right-0 opacity-10"></div>
     <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-8 animate-on-scroll">
-            <span class="section__eyebrow"><%= t.signature.eyebrow %></span>
             <h2 class="mt-4 text-display font-bold text-white"><%= t.signature.h2 %></h2>
             <p class="mt-4 text-body text-gray-400 max-w-2xl mx-auto"><%- t.signature.intro %></p>
         </div>
@@ -92,7 +116,6 @@ var __providers = [
     <div class="absolute inset-0 grid-pattern opacity-20"></div>
     <div class="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12 animate-on-scroll">
-            <span class="section__eyebrow">FAQ</span>
             <h2 class="mt-4 text-display font-bold text-white"><%= t.faqHeading %></h2>
         </div>
 
@@ -110,14 +133,14 @@ var __providers = [
 <!-- Related -->
 <section class="py-12 relative">
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-lg font-semibold text-gray-400 mb-6 text-center">Related</h2>
+        <h2 class="text-lg font-semibold text-gray-400 mb-6 text-center"><%= __ui.related %></h2>
         <div class="flex flex-wrap justify-center gap-4 text-sm">
-            <a href="https://play.hook0.com" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline">Webhook Tester Tool</a>
-            <a href="./webhook-playground" class="text-indigo-400 hover:text-indigo-300 underline">Webhook Playground</a>
-            <% __providers.filter(function (p) { return p.slug !== t.slug; }).forEach(function (p) { %>
-            <a href="./<%= p.slug %>" class="text-indigo-400 hover:text-indigo-300 underline"><%= p.label %></a>
+            <a href="https://play.hook0.com" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline"><%= __ui.tool %></a>
+            <% if (__playgroundHref) { %><a href="<%= __playgroundHref %>" class="text-indigo-400 hover:text-indigo-300 underline"><%= __ui.playground %></a><% } %>
+            <% __providers.forEach(function (p) { %>
+            <a href="<%= p.href %>" class="text-indigo-400 hover:text-indigo-300 underline"><%= p.label %></a>
             <% }); %>
-            <a href="./webhook-free" class="text-indigo-400 hover:text-indigo-300 underline">Free Webhooks</a>
+            <% if (__freeHref) { %><a href="<%= __freeHref %>" class="text-indigo-400 hover:text-indigo-300 underline"><%= __ui.free %></a><% } %>
         </div>
     </div>
 </section>
