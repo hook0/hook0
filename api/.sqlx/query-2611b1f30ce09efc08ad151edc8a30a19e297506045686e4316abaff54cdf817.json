@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT COALESCE(SUM(epd.amount), 0)::integer AS \"amount!\"\n                FROM event.application AS target\n                INNER JOIN event.application AS counted\n                    ON counted.organization__id = target.organization__id\n                    AND (target.events_per_day_limit IS NULL OR counted.application__id = target.application__id)\n                INNER JOIN event.events_per_day AS epd\n                    ON epd.application__id = counted.application__id\n                    AND epd.date = current_date\n                WHERE target.application__id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "amount!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2611b1f30ce09efc08ad151edc8a30a19e297506045686e4316abaff54cdf817"
+}

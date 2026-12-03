@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                NOT EXISTS (\n                    SELECT 1\n                    FROM event.application\n                    WHERE organization__id = $1 AND deleted_at IS NULL\n                )\n                AND NOT (\n                    $2::boolean\n                    AND EXISTS (\n                        SELECT 1\n                        FROM event.application AS a\n                        INNER JOIN iam.organization AS o ON o.organization__id = a.organization__id\n                        INNER JOIN event.event AS e ON e.application__id = a.application__id\n                        WHERE a.organization__id = $1\n                            AND o.price__id IS NULL\n                            AND e.received_at >= current_date\n                    )\n                ) AS \"deletable!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deletable!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "351fbe07a02bd464bf7b6d8c39d18b3b8352a78f862fd1ef695ecbf784fe955c"
+}

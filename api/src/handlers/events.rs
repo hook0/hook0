@@ -442,18 +442,27 @@ pub async fn ingest(
     let current_events_per_day = if can_exceed_events_per_day_quota {
         0
     } else {
+        // The daily allowance belongs to the organization, so today's events of all its applications
+        // count, soft-deleted ones included: otherwise deleting an application and creating a new one
+        // would hand out a fresh allowance. An application whose limit was overridden is the exception:
+        // it keeps a budget of its own, exactly like `Quotas::get_limit_for_application` resolves it.
         query_scalar!(
             r#"
-                SELECT COALESCE(amount, 0) AS "amount!"
-                FROM event.events_per_day
-                WHERE application__id = $1 AND date = current_date
+                SELECT COALESCE(SUM(epd.amount), 0)::integer AS "amount!"
+                FROM event.application AS target
+                INNER JOIN event.application AS counted
+                    ON counted.organization__id = target.organization__id
+                    AND (target.events_per_day_limit IS NULL OR counted.application__id = target.application__id)
+                INNER JOIN event.events_per_day AS epd
+                    ON epd.application__id = counted.application__id
+                    AND epd.date = current_date
+                WHERE target.application__id = $1
             "#,
             application_id
         )
-        .fetch_optional(&state.db)
+        .fetch_one(&state.db)
         .await
         .map_err(Hook0Problem::from)?
-        .unwrap_or(0)
     };
 
     phases.push(("quota_checks", phase_started_at.elapsed()));
@@ -1053,5 +1062,145 @@ mod tests {
             PayloadContentType::Binary.validate_and_decode(invalid_payload),
             Err(Hook0Problem::EventInvalidBase64Payload(_))
         ));
+    }
+}
+
+#[cfg(test)]
+mod events_per_day_quota_tests {
+    use crate::google_ads::test_support::{
+        issue_user_token, seed_event, seed_membership, seed_org, seed_user, test_state,
+    };
+    use crate::middleware_get_user_ip::GetUserIp;
+    use crate::quotas::{QuotaLimits, QuotaValue, Quotas};
+    use actix_web::http::StatusCode;
+    use actix_web::{App, test, web};
+    use sqlx::PgPool;
+    use std::net::SocketAddr;
+
+    /// What the plan allows per day: small, so that a handful of events reaches it.
+    const EVENTS_ALLOWED_PER_DAY: QuotaValue = 3;
+
+    /// Where the requests come from. The real user IP middleware reads it, and ingestion stores it.
+    const CLIENT_ADDRESS: &str = "127.0.0.1:40000";
+
+    /// Ingest one event into an application through the real endpoint and return the response status.
+    /// A macro rather than a function because the type of an initialized actix test service is not
+    /// nameable here.
+    macro_rules! ingest {
+        ($app:expr, $user_token:expr, $application_id:expr) => {{
+            let request = test::TestRequest::post()
+                .uri("/api/v1/event")
+                .peer_addr(
+                    CLIENT_ADDRESS
+                        .parse::<SocketAddr>()
+                        .expect("parse the client address"),
+                )
+                .insert_header(("Authorization", format!("Bearer {}", $user_token)))
+                .set_json(serde_json::json!({
+                    "application_id": $application_id,
+                    "event_type": "test.resource.created",
+                    "payload": "{\"i\":1}",
+                    "payload_content_type": "application/json",
+                    "occurred_at": chrono::Utc::now(),
+                    "labels": {"k": "v"},
+                }))
+                .to_request();
+            test::call_service(&$app, request).await.status()
+        }};
+    }
+
+    /// Ingestion reads today's consumption from this view, which a background task refreshes in
+    /// production. Refreshing it here takes the staleness out of what the test measures.
+    async fn refresh_events_per_day(pool: &PgPool) {
+        sqlx::query("REFRESH MATERIALIZED VIEW event.events_per_day")
+            .execute(pool)
+            .await
+            .expect("refresh event.events_per_day");
+    }
+
+    /// The daily allowance belongs to the organization. Deleting an application frees its slot for a
+    /// new one, but the events the deleted application received today must still count, otherwise
+    /// deleting and recreating an application hands out a fresh allowance as often as one likes.
+    ///
+    /// Driven through the real endpoint and middlewares against a real Postgres.
+    #[sqlx::test]
+    async fn rotating_applications_does_not_reset_the_organizations_daily_event_quota(
+        pool: PgPool,
+    ) {
+        let keypair = biscuit_auth::KeyPair::new();
+        let private_key = keypair.private();
+
+        let user = seed_user(&pool).await;
+        let org = seed_org(&pool, user).await;
+        seed_membership(&pool, user, org, "editor").await;
+        let user_token = issue_user_token(&pool, &private_key, user, org, "editor").await;
+
+        // The first application received an event today, then was deleted to make room for the
+        // second one, which also received an event: the organization is at 2 of its 3 events.
+        let (deleted_application, _) = seed_event(&pool, org).await;
+        sqlx::query(
+            "UPDATE event.application SET deleted_at = statement_timestamp() WHERE application__id = $1",
+        )
+        .bind(deleted_application)
+        .execute(&pool)
+        .await
+        .expect("soft-delete the first application");
+        let (current_application, _) = seed_event(&pool, org).await;
+
+        let mut state = test_state(pool.clone(), private_key.clone(), None).await;
+        state.quotas = Quotas::new(
+            true,
+            QuotaLimits {
+                global_free_organizations_per_user_limit: QuotaValue::MAX,
+                global_applications_per_organization_limit: QuotaValue::MAX,
+                global_members_per_organization_limit: QuotaValue::MAX,
+                global_events_per_day_limit: EVENTS_ALLOWED_PER_DAY,
+                global_days_of_events_retention_limit: QuotaValue::MAX,
+                global_subscriptions_per_application_limit: QuotaValue::MAX,
+                global_event_types_per_application_limit: QuotaValue::MAX,
+            },
+        );
+        state.enable_quota_enforcement = true;
+
+        let biscuit_auth = crate::middleware_biscuit::BiscuitAuth {
+            db: pool.clone(),
+            biscuit_private_key: private_key.clone(),
+            master_api_key: None,
+            enable_application_secret_compatibility: true,
+        };
+
+        let app = test::init_service(
+            App::new()
+                .app_data(web::Data::new(state))
+                .wrap(GetUserIp {
+                    reverse_proxy_cidrs: vec![],
+                    behind_cloudflare: false,
+                })
+                .service(
+                    web::scope("/api/v1").service(
+                        web::scope("/event")
+                            .wrap(biscuit_auth)
+                            .route("", web::post().to(super::ingest)),
+                    ),
+                ),
+        )
+        .await;
+
+        // Under the limit: accepted. This is also what shows the test can ingest at all, so the
+        // refusal below cannot come from a broken setup.
+        refresh_events_per_day(&pool).await;
+        assert_eq!(
+            ingest!(app, user_token, current_application),
+            StatusCode::CREATED,
+            "an organization under its daily limit must be able to ingest"
+        );
+
+        // The organization is now at 3 of 3, while the current application alone is only at 2.
+        refresh_events_per_day(&pool).await;
+        assert_eq!(
+            ingest!(app, user_token, current_application),
+            StatusCode::TOO_MANY_REQUESTS,
+            "the events a deleted application received today must still count against the organization"
+        );
     }
 }

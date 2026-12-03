@@ -576,7 +576,7 @@ export interface paths {
     post?: never;
     /**
      * Delete an organization
-     * @description Remove an organization you have write access to. Organization must not contain any application otherwise this will fail.
+     * @description Remove an organization you have write access to. Organization must not contain any application otherwise this will fail. A free organization whose applications, deleted ones included, received events today can only be deleted from the next day on.
      */
     delete: operations['organizations.delete'];
     options?: never;
@@ -1389,7 +1389,12 @@ export interface components {
       metadata: {
         [key: string]: string;
       };
-      /** Format: uuid */
+      /**
+       * Format: uuid
+       * @description HMAC signing secret shared with the receiver. Present only for
+       *      configuration-capable callers (Editor, service or master token); omitted
+       *      entirely for a read-only Viewer. Absent field, never `null`.
+       */
       secret?: string;
       /** Format: uuid */
       subscription_id: string;
@@ -4935,7 +4940,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Problem'];
+          'application/json': components['schemas']['HealthCheck'];
         };
       };
     };

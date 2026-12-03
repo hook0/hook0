@@ -769,7 +769,7 @@ pub async fn edit_role(
 
 #[api_v2_operation(
     summary = "Delete an organization",
-    description = "Remove an organization you have write access to. Organization must not contain any application otherwise this will fail.",
+    description = "Remove an organization you have write access to. Organization must not contain any application otherwise this will fail. A free organization whose applications, deleted ones included, received events today can only be deleted from the next day on.",
     operation_id = "organizations.delete",
     consumes = "application/json",
     produces = "application/json",
@@ -791,18 +791,38 @@ pub async fn delete(
         state.debug_authorizer,
     )?;
 
-    let organization_is_empty = query_scalar!(
+    // Deleting an organization cascades to its events and frees a free-organization slot for its
+    // owner. A free organization whose applications (soft-deleted ones included) received events today
+    // would therefore hand its daily allowance back by being deleted and recreated, so when quotas are
+    // enforced it can only be deleted from the next day on.
+    let organization_is_deletable = query_scalar!(
         r#"
-            SELECT COUNT(application__id) = 0 AS "empty!"
-            FROM event.application
-            WHERE organization__id = $1 AND deleted_at IS NULL
+            SELECT
+                NOT EXISTS (
+                    SELECT 1
+                    FROM event.application
+                    WHERE organization__id = $1 AND deleted_at IS NULL
+                )
+                AND NOT (
+                    $2::boolean
+                    AND EXISTS (
+                        SELECT 1
+                        FROM event.application AS a
+                        INNER JOIN iam.organization AS o ON o.organization__id = a.organization__id
+                        INNER JOIN event.event AS e ON e.application__id = a.application__id
+                        WHERE a.organization__id = $1
+                            AND o.price__id IS NULL
+                            AND e.received_at >= current_date
+                    )
+                ) AS "deletable!"
         "#,
         &organization_id,
+        state.enable_quota_enforcement,
     )
     .fetch_one(&state.db)
     .await?;
 
-    if organization_is_empty {
+    if organization_is_deletable {
         query!(
             "
                 DELETE FROM iam.organization
@@ -1415,6 +1435,133 @@ mod role_revocation_tests {
             after.status(),
             actix_web::http::StatusCode::FORBIDDEN,
             "the revoked member's token must be rejected"
+        );
+    }
+}
+
+#[cfg(test)]
+mod same_day_deletion_tests {
+    use crate::google_ads::test_support::{
+        issue_user_token, seed_event, seed_membership, seed_org, seed_user, test_state,
+    };
+    use crate::quotas::{QuotaLimits, QuotaValue, Quotas};
+    use actix_web::http::StatusCode;
+    use actix_web::{App, test, web};
+    use sqlx::PgPool;
+
+    /// Deleting a free organization takes its events with it (the foreign keys cascade) and frees a
+    /// free-organization slot for its owner. If that were allowed on a day its applications received
+    /// events, deleting and recreating the organization would hand out a fresh daily allowance as
+    /// often as one likes. So it is refused until the next day, deleted applications included, and
+    /// allowed again once their events are from a previous day.
+    ///
+    /// Driven through the real endpoint and middleware against a real Postgres.
+    #[sqlx::test]
+    async fn a_free_organization_whose_applications_received_events_today_cannot_be_deleted(
+        pool: PgPool,
+    ) {
+        let keypair = biscuit_auth::KeyPair::new();
+        let private_key = keypair.private();
+
+        let user = seed_user(&pool).await;
+        let org = seed_org(&pool, user).await;
+        seed_membership(&pool, user, org, "editor").await;
+        let user_token = issue_user_token(&pool, &private_key, user, org, "editor").await;
+
+        // The organization's only application received an event today, then was deleted: nothing
+        // live is left in the organization.
+        let (application_id, event_id) = seed_event(&pool, org).await;
+        sqlx::query(
+            "UPDATE event.application SET deleted_at = statement_timestamp() WHERE application__id = $1",
+        )
+        .bind(application_id)
+        .execute(&pool)
+        .await
+        .expect("soft-delete the application");
+
+        let mut state = test_state(pool.clone(), private_key.clone(), None).await;
+        state.quotas = Quotas::new(
+            true,
+            QuotaLimits {
+                global_free_organizations_per_user_limit: QuotaValue::MAX,
+                global_applications_per_organization_limit: QuotaValue::MAX,
+                global_members_per_organization_limit: QuotaValue::MAX,
+                global_events_per_day_limit: QuotaValue::MAX,
+                global_days_of_events_retention_limit: QuotaValue::MAX,
+                global_subscriptions_per_application_limit: QuotaValue::MAX,
+                global_event_types_per_application_limit: QuotaValue::MAX,
+            },
+        );
+        state.enable_quota_enforcement = true;
+
+        let biscuit_auth = crate::middleware_biscuit::BiscuitAuth {
+            db: pool.clone(),
+            biscuit_private_key: private_key.clone(),
+            master_api_key: None,
+            enable_application_secret_compatibility: true,
+        };
+
+        let app = test::init_service(
+            App::new().app_data(web::Data::new(state)).service(
+                web::scope("/api/v1").service(
+                    web::scope("/organizations")
+                        .wrap(biscuit_auth)
+                        .route("/{organization_id}", web::delete().to(super::delete)),
+                ),
+            ),
+        )
+        .await;
+
+        let delete_organization = || {
+            test::TestRequest::delete()
+                .uri(&format!("/api/v1/organizations/{org}"))
+                .insert_header(("Authorization", format!("Bearer {user_token}")))
+                .to_request()
+        };
+        let organization_exists = || async {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM iam.organization WHERE organization__id = $1)",
+            )
+            .bind(org)
+            .fetch_one(&pool)
+            .await
+            .expect("look the organization up")
+        };
+
+        let refused = test::call_service(&app, delete_organization()).await;
+        assert_eq!(
+            refused.status(),
+            StatusCode::CONFLICT,
+            "a free organization whose applications received events today must not be deletable"
+        );
+        let problem: serde_json::Value = test::read_body_json(refused).await;
+        assert_eq!(
+            problem["id"], "OrganizationIsNotEmpty",
+            "the refusal is reported as the organization not being empty"
+        );
+        assert!(
+            organization_exists().await,
+            "the organization must still exist after a refused deletion"
+        );
+
+        // From the next day on, the event no longer belongs to today's allowance.
+        sqlx::query(
+            "UPDATE event.event SET received_at = statement_timestamp() - interval '1 day' WHERE event__id = $1",
+        )
+        .bind(event_id)
+        .execute(&pool)
+        .await
+        .expect("move the event to yesterday");
+
+        let accepted = test::call_service(&app, delete_organization()).await;
+        assert_eq!(
+            accepted.status(),
+            StatusCode::NO_CONTENT,
+            "once its events are from a previous day, the organization must be deletable"
+        );
+        assert!(
+            !organization_exists().await,
+            "the organization must be gone after an accepted deletion"
         );
     }
 }
