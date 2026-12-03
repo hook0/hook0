@@ -133,7 +133,7 @@ It moves when actix-http moves to the 0.4 line, which means actix-web 5, unrelea
 ever starts terminating TLS itself, drop this entry and reassess the exposure first: the reasoning
 above rests on the process never speaking HTTP/2.
 
-Re-verified 2026-11-30: actix-http 3.22.1, the latest release, still requires h2 0.3; 0.3.27 is
+Re-verified 2026-12-03: actix-http 3.22.2, the latest release, still requires h2 0.3; 0.3.27 is
 still the last 0.3 release; api/src/main.rs still binds with plain HttpServer::bind.
 """
 
@@ -156,16 +156,43 @@ still the last 0.3 release; api/src/main.rs still binds with plain HttpServer::b
 # An unused ignore is a warning only: it does not fail the scan (the run stays
 # exit 0). Removing the dead entry just keeps that warning from accumulating.
 
+# Two npm advisory groups published on 2026-12-01 were cleared without an entry, because a fix was
+# reachable. cross-spawn (GHSA-ghv9-86vm-4v8m) moved 7.0.6 -> 7.1.2 by a lockfile-only update in
+# documentation, frontend, website and tests-api-integrations: every parent accepts ^7.0.x. The five
+# websocket-driver advisories (GHSA-v36f-rjg3-3v46, -9g4r-f5gq-qjrr, -c4gv-fww2-jp3r,
+# -7487-9gcw-9w8w, -v674-7268-hvqh) cleared through a `"websocket-driver": "^0.8.3"` override in
+# documentation/package.json. Its only parent, sockjs 0.3.24 (the last release), pins ^0.7.4, and
+# sockjs is reached only through webpack-dev-server 5 under `docusaurus start`, which uses the `ws`
+# transport and never loads it. The override can go once Docusaurus moves to webpack-dev-server 6,
+# which dropped sockjs.
+
 [[IgnoredVulns]]
 id = "GHSA-3g3m-2fjr-6pw4"
 ignoreUntil = "2026-12-31T00:00:00Z"
 reason = """
-glob 10.x/13.x is pulled only by build and lint tooling in the npm
-workspaces (documentation, frontend), never shipped in a runtime artefact. The
-advisory (an aborted async walk keeps reading directories) is only reachable
-by a caller that passes an AbortSignal, and the fix is the 14.x major, which
-the parents (eslint, vite and docusaurus toolchains) do not accept yet.
-Drop this entry once the toolchains allow glob 14.
+glob 10.x/13.x is pulled only by test tooling in the frontend workspace: glob 13 by jest 30.5.2
+(@jest/reporters, jest-config, jest-runtime) and glob 10 by test-exclude 7 under
+babel-plugin-istanbul. Neither ships in a runtime artefact. The advisory (an aborted async walk keeps
+reading directories) is only reachable by a caller that passes an AbortSignal, and the fix is the
+14.x major, which those parents do not accept yet. documentation/ declares glob itself and is on 14.
+Drop this entry once jest and test-exclude allow glob 14.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = "2026-12-31T00:00:00Z"
+reason = """
+glob 13.0.5 - 14.0.5 (fixed in 14.0.6): the matcher built for `ignore` patterns skips the
+braceExpandMax cap applied to ordinary patterns, so a crafted ignore pattern burns CPU on the event
+loop. Only a caller that lets an attacker shape the ignore list is exposed.
+
+The one affected copy left is glob 13.0.7 in frontend/package-lock.json. jest 30.5.2, the latest
+release, requires ^13.0.6 (@jest/reporters, jest-config, jest-runtime), so no lockfile bump reaches
+14. It runs only under the frontend's jest scripts, with ignore patterns taken from the repository's
+jest configuration, and never ships in the built frontend. documentation/ declares glob directly and
+was moved to ^14.0.6 for this advisory. Drop this entry once jest accepts glob 14.
+
+Verified 2026-12-03 against the advisory text and the lockfiles.
 """
 
 [[IgnoredVulns]]
@@ -177,6 +204,28 @@ npm workspaces (documentation, frontend, website) and are only fed glob
 patterns written in this repository, never attacker-controlled input. The fix
 is the 11.x major, which no parent in the dependency tree accepts yet. Drop
 this entry once the toolchains allow minimatch 11.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = "2026-12-31T00:00:00Z"
+reason = """
+minimatch 7.4.0 - 11.0.7 (fixed in 11.0.8): minimatch.escape() can return a pattern that matches more
+or less than the literal string it was given (a leading `!` or `#` left unescaped, an escaped
+backslash lost through brace expansion), so code that escapes untrusted input into an allow or deny
+pattern can fail open. Only callers that pass untrusted input to escape() are exposed.
+
+The affected copies are lint, type-check, test and dev-server tooling, fed patterns written in this
+repository; none ships in a runtime artefact. frontend/package-lock.json has 10.2.6 under glob 13
+(jest 30.5.2) and test-exclude 7; glob 13 and test-exclude 8.0.0, the latest, still require ^10.2.2.
+It also has
+9.0.9 under @typescript-eslint/typescript-estree 7 and @vue/language-core 2, which come in through
+@vue/eslint-config-typescript 13 and vue-tsc 2; their next majors drop that copy but mean an ESLint 9
+flat-config migration. website/package-lock.json has 10.2.6 under nodemon 3.1.14, the latest release
+(^10.2.1). documentation/ dropped its copy with the glob 14 bump. Drop this entry once jest,
+test-exclude and nodemon allow minimatch 11 and the frontend lint toolchain has moved.
+
+Verified 2026-12-03 against the advisory text and the lockfiles.
 """
 
 [[IgnoredVulns]]
