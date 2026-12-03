@@ -54,11 +54,11 @@ module.exports = {
       },
       {
         "q": "Kann ich Hook0 kostenlos selbst hosten?",
-        "a": "Ja. Hook0 ist vollständig Open Source unter der SSPL-1.0-Lizenz. Du kannst es per Docker Compose oder Kubernetes selbst hosten. Beim Self-Hosting verwaltest du deine eigene Infrastruktur, dein Scaling, deine Updates und dein Monitoring. Die meisten Teams starten mit Hook0 Cloud für den schnellsten Weg in die Produktion."
+        "a": "Ja. Hook0 ist Open Source unter der SSPL-1.0-Lizenz. Du kannst es per Docker Compose oder Kubernetes selbst hosten. Beim Self-Hosting verwaltest du deine eigene Infrastruktur, dein Scaling, deine Updates und dein Monitoring. Die meisten Teams starten mit Hook0 Cloud für den schnellsten Weg in die Produktion."
       },
       {
         "q": "Wie vergleicht sich der Hook0-Preis mit Svix und Hookdeck?",
-        "a": "Hook0 Cloud startet bei 59 € netto/Monat. Svix ist bis 50.000 Nachrichten pro Monat kostenlos, danach startet Basic bei 20 $/Monat und Professional mit EWR-DPA bei 490 $/Monat (svix.com/pricing, abgerufen am 24. November 2026). Der MIT-Server von Svix lässt sich selbst hosten, unterstütztes On-Prem-Deployment bleibt aber dem Enterprise-Tarif vorbehalten. Hookdeck veröffentlicht Outpost, seine Sende-Komponente, unter Apache-2.0, Self-Hosting ist dort also ebenfalls möglich. Der Unterschied liegt darin, dass Hook0 denselben Code in der Cloud und auf deinen eigenen Servern betreibt, ohne Enterprise-Stufe, die Funktionen zurückhält. Hook0 ist vollständig Open Source unter SSPL-1.0, du kannst also selbst hosten, wenn du Datensouveränität brauchst. Detaillierte Zahlen von 100k bis 10M Events pro Monat findest du im <a href=\"/webhook-cost-comparison\">Webhook-Kostenvergleich</a> (auf Englisch)."
+        "a": "Hook0 Cloud startet bei 59 € netto/Monat. Svix ist bis 50.000 Nachrichten pro Monat kostenlos, danach startet Basic bei 20 $/Monat und Professional mit EWR-DPA bei 490 $/Monat (svix.com/pricing, abgerufen am 24. November 2026). Der MIT-Server von Svix lässt sich selbst hosten, unterstütztes On-Prem-Deployment bleibt aber dem Enterprise-Tarif vorbehalten. Hookdeck veröffentlicht Outpost, seine Sende-Komponente, unter Apache-2.0, Self-Hosting ist dort also ebenfalls möglich. Der Unterschied liegt darin, dass Hook0 denselben Code in der Cloud und auf deinen eigenen Servern betreibt, ohne Enterprise-Stufe, die Funktionen zurückhält. Hook0 ist Open Source unter SSPL-1.0, du kannst also selbst hosten, wenn du Datensouveränität brauchst. Detaillierte Zahlen von 100k bis 10M Events pro Monat findest du im <a href=\"/webhook-cost-comparison\">Webhook-Kostenvergleich</a> (auf Englisch)."
       }
     ]
   }

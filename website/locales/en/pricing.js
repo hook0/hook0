@@ -55,11 +55,11 @@ module.exports = {
       },
       {
         "q": "Can I self-host Hook0 for free?",
-        "a": "Yes. Hook0's server is fully open-source under the SSPL-1.0 license. You can self-host it with Docker Compose or Kubernetes. When self-hosting, you manage your own infrastructure, scaling, updates, and monitoring. Most teams start with Hook0 Cloud for the fastest path to production."
+        "a": "Yes. Hook0's server is open-source under the SSPL-1.0 license. You can self-host it with Docker Compose or Kubernetes. When self-hosting, you manage your own infrastructure, scaling, updates, and monitoring. Most teams start with Hook0 Cloud for the fastest path to production."
       },
       {
         "q": "How does Hook0 pricing compare to Svix and Hookdeck?",
-        "a": "Hook0 Cloud starts at €59/month excl. VAT. Svix is free up to 50,000 messages a month, then Basic starts at $20/month and Professional, which adds the EEA DPA, at $490/month (svix.com/pricing, checked 24 November 2026). Svix's MIT server can be self-hosted, with supported on-prem deployment reserved for its Enterprise plan. Hookdeck publishes its sending component, Outpost, under Apache-2.0, so that part can be self-hosted too. The difference is that Hook0 runs the same code in the cloud and on your own servers, with no enterprise tier holding features back. Hook0 is fully open-source under SSPL-1.0, so you can self-host if you need data sovereignty. For detailed numbers from 100k to 10M events per month, see the <a href=\"/webhook-cost-comparison\">webhook cost comparison</a>."
+        "a": "Hook0 Cloud starts at €59/month excl. VAT. Svix is free up to 50,000 messages a month, then Basic starts at $20/month and Professional, which adds the EEA DPA, at $490/month (svix.com/pricing, checked 24 November 2026). Svix's MIT server can be self-hosted, with supported on-prem deployment reserved for its Enterprise plan. Hookdeck publishes its sending component, Outpost, under Apache-2.0, so that part can be self-hosted too. The difference is that Hook0 runs the same code in the cloud and on your own servers, with no enterprise tier holding features back. Hook0 is open-source under SSPL-1.0, so you can self-host if you need data sovereignty. For detailed numbers from 100k to 10M events per month, see the <a href=\"/webhook-cost-comparison\">webhook cost comparison</a>."
       }
     ]
   }

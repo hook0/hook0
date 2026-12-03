@@ -1,7 +1,7 @@
 ---
 title: "Webhook Endpoint Security: Why HMAC Beats an IP Allowlist"
-description: "Secure a webhook endpoint in five checks: HMAC signature, timestamp window, payload schema, event_id dedup and rate limiting, and why IP allowlists fall short."
-keywords: [secure webhook endpoints, webhook endpoint security, webhook ip allowlist, webhook ip whitelist, webhook hmac verification, webhook replay attack, webhook idempotency, webhook rate limiting, webhook threat model]
+description: "Secure a webhook endpoint in five checks (HMAC signature, timestamp window, schema, event_id dedup, rate limiting), mapped to the OWASP API Security Top 10."
+keywords: [secure webhook endpoints, webhook endpoint security, webhook security best practices, owasp webhook security, webhook ssrf, webhook ip allowlist, webhook ip whitelist, webhook hmac verification, webhook replay attack, webhook idempotency, webhook rate limiting, webhook threat model]
 faqItems:
   - question: "What attacks does a webhook endpoint need to defend against?"
     answer: >-
@@ -23,6 +23,16 @@ faqItems:
       allowlist silently drops real webhooks once the addresses change. Verify
       the HMAC signature instead; it is cryptographic and does not depend on
       network configuration.
+  - question: "Which OWASP risks apply to webhooks?"
+    answer: >-
+      Five risks of the OWASP API Security Top 10 (2023) apply. On the receiving
+      endpoint: API2 Broken Authentication (verify the HMAC signature), API4
+      Unrestricted Resource Consumption (rate limits and body size caps), API8
+      Security Misconfiguration (HTTPS, secrets kept out of logs) and API10
+      Unsafe Consumption of APIs (validate and deduplicate payloads). On the
+      sending side: API7 Server Side Request Forgery, which OWASP illustrates
+      with webhooks. Hook0's worker refuses endpoints that resolve to internal
+      addresses and does not follow redirects.
 ---
 
 # Securing webhook endpoints
@@ -89,6 +99,22 @@ Malicious payloads causing application vulnerabilities.
 
 **Mitigation**: Input validation, sanitization
 :::
+
+## Webhook security and the OWASP API Security Top 10
+
+OWASP publishes no Top 10 dedicated to webhooks, but its [API Security Top 10 (2023 edition)](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) names them. API7:2023 lists webhooks among the features that make an API fetch a URL its user typed, and the [SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html) takes custom webhook URLs as its example. Five of the ten risks apply to a webhook integration. Four of them land on your receiving endpoint, and one lands on whoever sends the webhooks.
+
+| OWASP risk | Where it hits | Control |
+|---|---|---|
+| API2:2023 Broken Authentication | Receiver: an endpoint that accepts any POST | Verify `X-Hook0-Signature` (HMAC-SHA256 over the raw body) and reject old timestamps, see [Step 1](#step-1-signature-verification) |
+| API4:2023 Unrestricted Resource Consumption | Receiver: request floods and oversized bodies | Rate-limit the route, cap the body size, answer `200` fast and process in a queue, see [rate limiting](#rate-limiting-and-dos-protection) |
+| API8:2023 Security Misconfiguration | Both sides: plain HTTP, secrets printed in logs | HTTPS endpoint URLs only, keep the subscription secret out of logs, rotate it with an overlap window |
+| API10:2023 Unsafe Consumption of APIs | Receiver: trusting a payload because a known sender produced it | Validate the schema ([Step 2](#step-2-input-validation)), deduplicate on `event_id` ([Step 3](#step-3-request-deduplication)), never fetch a URL found in a payload without checking it |
+| API7:2023 Server Side Request Forgery | Sender: the service that calls URLs its customers registered | Refuse targets that resolve to internal addresses, pin the connection to the vetted address, do not follow redirects |
+
+The last row is the sender's problem, and Hook0 handles it for you. Before each delivery the Hook0 worker resolves the endpoint hostname and refuses the attempt if any resolved address is not globally reachable (loopback, private ranges, shared address space, link-local addresses such as the `169.254.169.254` cloud metadata service). It then connects to the exact address it checked, so a DNS answer that changes between the check and the request (DNS rebinding) cannot reach an internal host. It does not follow redirects either, because a `302` to an internal URL would bypass the address check. Self-hosted instances keep this check on by default; [`DISABLE_TARGET_IP_CHECK`](../reference/configuration.md) turns it off for local development only.
+
+If you build your own webhook sender instead, plan for API7 first. Any customer can register `http://169.254.169.254/latest/meta-data/` as their endpoint, and a sender without these three checks will fetch it from inside your network.
 
 ## Step 1: Signature verification
 
