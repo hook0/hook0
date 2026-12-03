@@ -24,6 +24,10 @@ module.exports = {
       { title: 'Sans inscription, sans install', body: 'Tout dans ton navigateur. Pas de compte à créer, pas de CLI, pas de Docker pour démarrer les tests.' },
     ],
   },
+  providers: {
+    h2: 'Tu testes un webhook Stripe, GitHub ou Shopify ?',
+    intro: 'Chaque fournisseur signe ses livraisons à sa façon. Ces pages donnent, pour chacun, les headers exacts, la chaîne signée et les commandes de test.',
+  },
   toProduction: {
     h2: 'Du test à la production en 5 minutes',
     subtitle: 'Quand tu es prêt à envoyer tes webhooks en prod, Hook0 gère les relances, les signatures HMAC, le monitoring de livraison et le routage multi-tenant. Démarre avec le tier gratuit, sans carte bancaire.',

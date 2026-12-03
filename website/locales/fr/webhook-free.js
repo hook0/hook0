@@ -177,6 +177,7 @@ module.exports = {
     "links": [
       { "label": "play.hook0.com", "href": "https://play.hook0.com", "external": true },
       { "label": "Testeur webhook", "href": "/fr/testeur-webhook" },
+      { "label": "Testeur de webhook Stripe", "href": "/fr/testeur-webhook-stripe" },
       { "label": "Migrer depuis webhook.site", "href": "/fr/migrer-depuis-webhook-site" },
       { "label": "Webhooks open source", "href": "/fr/webhooks-open-source" },
       { "label": "Webhooks auto-hébergés", "href": "/fr/webhooks-auto-heberges" },

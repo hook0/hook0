@@ -1,5 +1,6 @@
 // Per-page strings for github-webhook-tester (EN base, pilot page).
-// Provider facts verified against docs.github.com validating-webhook-deliveries.
+// Provider facts verified against docs.github.com validating-webhook-deliveries,
+// re-checked 2026-11-24.
 module.exports = {
   slug: 'github-webhook-tester',
   track: 'github-webhook-tester',
@@ -39,7 +40,7 @@ module.exports = {
       },
       {
         title: 'Redeliver while you debug',
-        body: 'GitHub keeps a Recent Deliveries list on the webhook with a Redeliver button, so you can replay the same payload as you fix your handler.',
+        body: 'GitHub keeps a Recent Deliveries list on the webhook with a Redeliver button, so you can resend the same payload, up to 3 days old, as you fix your handler.',
       },
     ],
   },
@@ -52,9 +53,9 @@ module.exports = {
       { label: 'Signature header', value: '<code>X-Hub-Signature-256</code>, a value that starts with <code>sha256=</code>.' },
       { label: 'Algorithm', value: 'HMAC-SHA256, hex encoded, computed over the raw request body.' },
       { label: 'Legacy header', value: '<code>X-Hub-Signature</code> carries an older SHA-1 signature. Prefer the 256 version and ignore SHA-1.' },
-      { label: 'Shared secret', value: 'The secret you typed into the webhook settings. GitHub does not show it again, so store it when you create the hook.' },
-      { label: 'Event and delivery', value: '<code>X-GitHub-Event</code> names the event, <code>X-GitHub-Delivery</code> is a unique id for that delivery.' },
-      { label: 'Replay a delivery', value: 'The Recent Deliveries tab on the webhook lets you resend any past payload.' },
+      { label: 'Shared secret', value: 'The secret you typed into the webhook settings. Store it when you create the hook. If you lose it, set a new one in the same settings.' },
+      { label: 'Event and delivery', value: '<code>X-GitHub-Event</code> names the event, <code>X-GitHub-Delivery</code> is a unique GUID for the event.' },
+      { label: 'Replay a delivery', value: 'Recent Deliveries, then Redeliver, resends a payload from the past 3 days.' },
     ],
     note: 'Read the raw body and the <code>X-Hub-Signature-256</code> value in the tester, then reproduce the HMAC in your own code to confirm it matches.',
   },
@@ -62,11 +63,11 @@ module.exports = {
     items: [
       {
         q: 'How do I test a GitHub webhook?',
-        a: 'Open the tester to get a public URL, add it as the Payload URL under your repository Settings, Webhooks, then trigger an event. The tester shows the exact body and headers GitHub sent, and GitHub keeps a Recent Deliveries list you can redeliver from.',
+        a: 'Open the tester to get a public URL, add it as the Payload URL under your repository Settings, Webhooks, then trigger an event. The tester shows the exact body and headers GitHub sent, and GitHub keeps a Recent Deliveries list you can redeliver from for 3 days.',
       },
       {
         q: 'How do I test a GitHub webhook locally?',
-        a: 'Point the webhook at a public URL that receives the payload for you, inspect it, then replay it against your local server. That avoids exposing localhost to the internet while you build the handler.',
+        a: 'Install the Hook0 CLI and run <code>hook0 listen 3000</code>. It opens a public play.hook0.com URL and relays every request it receives to your local server on port 3000, so you never open a port on your machine. Use that URL as the Payload URL.',
       },
       {
         q: 'Which header holds the GitHub webhook signature?',
@@ -78,7 +79,11 @@ module.exports = {
       },
       {
         q: 'Is the webhook tester free?',
-        a: 'Yes. <a href="https://play.hook0.com" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline">play.hook0.com</a> is free with no signup. When you want to send your own signed webhooks to your users, Hook0 Cloud has a free tier and the server is open-source to self-host.',
+        a: 'Yes. <a href="https://play.hook0.com" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline">play.hook0.com</a> is free with no signup. When you want to send your own signed webhooks to your users, Hook0 Cloud has a free tier and you can self-host the server, whose source code is published under SSPL-1.0.',
+      },
+      {
+        q: 'How long does the tester keep my requests, and who can see them?',
+        a: 'Each URL keeps up to 1,000 requests, oldest dropped first, and every request is deleted after 24 hours. There is no account, so nothing ties the URL to you, and the page loads no analytics script. Anyone who has the URL can read what it received, so keep live secrets out of test payloads.',
       },
     ],
   },

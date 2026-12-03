@@ -529,16 +529,26 @@ fn extract_canonical(html: &str) -> Option<String> {
     let i = lower
         .find("rel=\"canonical\"")
         .or_else(|| lower.find("rel=canonical"))?;
-    // Look ahead for the href= within the same tag (next 200 chars max).
-    let win = &html[i..i.saturating_add(200).min(html.len())];
-    extract_attr(win, "href")
+    // Look ahead for the href= within the same tag (next 200 bytes max).
+    extract_attr(lookahead(html, i, 200), "href")
 }
 
 fn extract_html_lang(html: &str) -> Option<String> {
     let lower = html.to_lowercase();
     let i = lower.find("<html")?;
-    let win = &html[i..i.saturating_add(200).min(html.len())];
-    extract_attr(win, "lang")
+    extract_attr(lookahead(html, i, 200), "lang")
+}
+
+/// Slice of `html` starting at byte `start`, at most `max` bytes long, cut back
+/// to the previous UTF-8 char boundary. A fixed byte window can end inside a
+/// multi-byte char (an "é" in a French <title> right after <html lang=fr>),
+/// and slicing there panics instead of reporting.
+fn lookahead(html: &str, start: usize, max: usize) -> &str {
+    let mut end = start.saturating_add(max).min(html.len());
+    while !html.is_char_boundary(end) {
+        end -= 1;
+    }
+    &html[start..end]
 }
 
 // attr value parser tolerating: foo="bar" | foo='bar' | foo=bar (no whitespace).
@@ -1014,4 +1024,38 @@ fn collect_files(dir: &Path, limit: usize) -> Vec<String> {
 fn looks_content_addressed(name: &str) -> bool {
     name.split(['.', '-', '_'])
         .any(|seg| seg.len() >= 8 && seg.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A French <title> puts an "é" across the 200-byte window that follows
+    // <html: the gate used to panic there instead of reading lang=fr.
+    #[test]
+    fn html_lang_survives_multibyte_char_at_window_edge() {
+        let pad = "a".repeat(172);
+        let html = format!("<html lang=fr><head><title>{pad}é suite</title>");
+        assert_eq!(extract_html_lang(&html).as_deref(), Some("fr"));
+    }
+
+    #[test]
+    fn canonical_survives_multibyte_char_at_window_edge() {
+        let pad = "a".repeat(138);
+        let html = format!(
+            "<link rel=canonical href=https://www.hook0.com/fr/x><meta content=\"{pad}é\">"
+        );
+        assert_eq!(
+            extract_canonical(&html).as_deref(),
+            Some("https://www.hook0.com/fr/x")
+        );
+    }
+
+    #[test]
+    fn lookahead_never_splits_a_char() {
+        let s = "abcé";
+        // byte 4 falls inside "é" (bytes 3..5): the window stops before it.
+        assert_eq!(lookahead(s, 0, 4), "abc");
+        assert_eq!(lookahead(s, 0, 5), "abcé");
+    }
 }

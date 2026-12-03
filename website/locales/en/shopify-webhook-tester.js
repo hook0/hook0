@@ -1,5 +1,6 @@
 // Per-page strings for shopify-webhook-tester (EN base, pilot page).
-// Provider facts verified against shopify.dev webhooks HTTPS verification docs.
+// Provider facts verified against shopify.dev webhooks HTTPS verification docs,
+// re-checked 2026-11-24.
 module.exports = {
   slug: 'shopify-webhook-tester',
   track: 'shopify-webhook-tester',
@@ -53,8 +54,8 @@ module.exports = {
       { label: 'Algorithm', value: 'HMAC-SHA256 over the raw request body, base64 encoded. Not hex, which is the usual mistake.' },
       { label: 'Signing secret', value: 'Your app client secret, the API secret key, rather than a per-webhook value.' },
       { label: 'Routing headers', value: '<code>X-Shopify-Topic</code> names the topic, <code>X-Shopify-Shop-Domain</code> names the store, <code>X-Shopify-Webhook-Id</code> lets you dedupe.' },
-      { label: 'Compare safely', value: 'Decode both sides and compare bytes with a constant-time check rather than comparing strings.' },
-      { label: 'Send test events', value: '<code>shopify app webhook trigger</code> sends a sample delivery to your URL.' },
+      { label: 'Compare safely', value: 'Compare with a constant-time check, as Shopify\'s Node example does with <code>crypto.timingSafeEqual</code>.' },
+      { label: 'Send test events', value: '<code>shopify app webhook trigger --address</code> sends a sample delivery to an HTTPS URL you choose.' },
     ],
     note: 'Reading the exact body and the base64 <code>X-Shopify-Hmac-Sha256</code> value in the tester shows you precisely what to reproduce.',
   },
@@ -62,11 +63,11 @@ module.exports = {
     items: [
       {
         q: 'How do I test a Shopify webhook?',
-        a: 'Open the tester to get a public URL, subscribe a webhook topic to it in your app config or with <code>shopify app webhook trigger</code>, then send a delivery. The tester shows the raw body and headers Shopify sent so you can inspect and replay them.',
+        a: 'Open the tester to get a public URL, subscribe a webhook topic to it in your app config or with <code>shopify app webhook trigger</code>, then send a delivery. The tester shows the raw body and headers Shopify sent.',
       },
       {
         q: 'Why does my Shopify HMAC verification fail?',
-        a: 'The most common reason is encoding: <code>X-Shopify-Hmac-Sha256</code> is base64, not hex. Compute HMAC-SHA256 of the raw body with your app secret, base64 encode it, then compare. Sign the raw bytes, not a re-serialized body.',
+        a: 'The most common reason is encoding: <code>X-Shopify-Hmac-Sha256</code> is base64, not hex. Compute HMAC-SHA256 of the raw body with your app secret, base64 encode it, then compare. Sign the raw bytes rather than a re-serialized body.',
       },
       {
         q: 'Which secret signs a Shopify webhook?',
@@ -78,7 +79,11 @@ module.exports = {
       },
       {
         q: 'Is the webhook tester free?',
-        a: 'Yes. <a href="https://play.hook0.com" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline">play.hook0.com</a> is free and needs no signup. When you are ready to send your own signed webhooks, Hook0 Cloud has a free tier and the server is open-source to self-host.',
+        a: 'Yes. <a href="https://play.hook0.com" target="_blank" rel="noopener" class="text-indigo-400 hover:text-indigo-300 underline">play.hook0.com</a> is free and needs no signup. When you are ready to send your own signed webhooks, Hook0 Cloud has a free tier and you can self-host the server, whose source code is published under SSPL-1.0.',
+      },
+      {
+        q: 'How long does the tester keep my requests, and who can see them?',
+        a: 'Each URL keeps up to 1,000 requests, oldest dropped first, and every request is deleted after 24 hours. There is no account, so nothing ties the URL to you, and the page loads no analytics script. Anyone who has the URL can read what it received, so keep live secrets out of test payloads.',
       },
     ],
   },

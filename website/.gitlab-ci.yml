@@ -47,6 +47,7 @@ website.build:
   script:
     - cd website/
     - (cd scripts/build-i18n && cargo test --release)
+    - (cd scripts/i18n-gate && cargo test --release)
     - npm ci
     - npm run build
     - npm run check:i18n
