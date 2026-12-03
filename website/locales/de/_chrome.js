@@ -35,7 +35,7 @@ module.exports = {
             { enSlug: 'hook0-vs-convoy',       icon: 'compare', label: 'Hook0 vs Convoy',         description: 'Event-Kontingente vs Durchsatz-Tarife' },
             { enSlug: 'hook0-vs-requeue',      icon: 'compare', label: 'Hook0 vs Requeue',       description: 'Ausgehend vs. eingehendes Replay' },
             { enSlug: 'hook0-vs-ngrok',        icon: 'compare', label: 'Hook0 vs ngrok',        description: 'Lokaler Webhook-Tunnel' },
-            { enSlug: 'hook0-vs-webhook-relay', icon: 'compare', label: 'Hook0 vs Webhook Relay', description: 'Senden vs. empfangen' },
+            { enSlug: 'hook0-vs-webhook-relay', icon: 'compare', label: 'Hook0 vs Webhook Relay', description: 'Retries, Preise, Self-Hosting' },
             { enSlug: 'hook0-alternatives',    icon: 'swap',    label: 'Hook0-Alternativen',      description: 'Svix, Hookdeck und weitere' },
             { enSlug: 'build-vs-buy-webhooks', icon: 'scale',   label: 'Build vs Buy',            description: 'Selbst bauen oder kaufen' },
           ],
@@ -356,7 +356,7 @@ module.exports = {
     {
       primary: true,
       title: 'Open Source',
-      description: "Anders als bei Alternativen ist Hook0 vollständig <a href='https://github.com/hook0' target='_blank' rel='noopener noreferrer'>Open Source</a>. Kein Vendor-Lock-in, wir bleiben, keine Investoren, vom ersten Tag an tragen wir uns selbst.",
+      description: "Anders als bei Alternativen ist Hook0 <a href='https://github.com/hook0' target='_blank' rel='noopener noreferrer'>Open Source</a>. Kein Vendor-Lock-in, wir bleiben, keine Investoren, vom ersten Tag an tragen wir uns selbst.",
     },
     {
       primary: true,

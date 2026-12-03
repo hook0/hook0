@@ -4,9 +4,14 @@
  */
 
 /* ============================================
-   IMPORTS & FONTS
-   ============================================ */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+   FONTS
+   ============================================
+   No web font is downloaded, same as hook0.com: Inter and JetBrains Mono
+   are used when installed, the system stack otherwise. A remote stylesheet
+   here blocked the first render and sent every reader's IP address to a
+   third-party font host. To bring a web font back, self-host it next to
+   this file and keep the fallbacks below in sync with
+   website/tailwind.config.js. */
 
 /* ============================================
    ROOT VARIABLES - Light Theme
@@ -55,9 +60,9 @@
   --ifm-color-primary-lightest: #bbf7d0;
 
   /* Typography */
-  --ifm-font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --ifm-font-family-monospace: 'JetBrains Mono', 'Fira Code', monospace;
-  --ifm-heading-font-family: 'Inter', sans-serif;
+  --ifm-font-family-base: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --ifm-font-family-monospace: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  --ifm-heading-font-family: var(--ifm-font-family-base);
   --ifm-font-size-base: 16px;
   --ifm-code-font-size: 0.875rem;
   --ifm-line-height-base: 1.7;
@@ -598,6 +603,17 @@ div[class*='announcementBar'] a {
   background: var(--h0-green-bg);
 }
 
+/* `display: table` above drops Docusaurus' own `display: block; overflow: auto`
+   on tables. On a phone a table wider than the column then widens the whole page
+   (up to 693px on a 375px screen for the SDK table). Below the mobile breakpoint
+   the table goes back to a block that scrolls on its own. */
+@media (max-width: 996px) {
+  .markdown table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
 /* Blockquotes */
 .markdown blockquote {
   margin: 1.5rem 0;
@@ -913,16 +929,21 @@ button[class*='copyButton']:hover {
   box-shadow: none;
 }
 
-/* Search local plugin - centered with icon */
+/* Search local plugin - centered with icon.
+   The box is centred over the navbar only from 1200px: below that, the left
+   links and the right items leave no free space in the middle, and a centred
+   box is drawn on top of them. Narrower layouts are in the RESPONSIVE section. */
 .navbar__inner {
   position: relative;
 }
 
-.navbarSearchContainer_Bca1,
-[class*="navbarSearchContainer"] {
-  position: absolute !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
+@media (min-width: 1200px) {
+  .navbarSearchContainer_Bca1,
+  [class*="navbarSearchContainer"] {
+    position: absolute !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+  }
 }
 
 .navbar__search {
@@ -1044,18 +1065,63 @@ input:focus-visible {
    RESPONSIVE
    ============================================ */
 
-/* Reduce search input size between 996px and 1290px */
-@media (min-width: 997px) and (max-width: 1290px) {
+/* Below 1200px the search box sits in the flow of the right-hand items
+   instead of being centred over the navbar, so it can never cover a link.
+   Two widths, two layouts:
+   - 997px to 1199px (desktop navbar, every link visible): the box shrinks to
+     its magnifier icon and widens while it has focus. A text-width box here
+     hid the theme toggle and the Play link.
+   - 996px and below (Docusaurus mobile navbar: burger, logo, search): the box
+     takes what is left of the row and drops its 280px minimum, which pushed
+     the page 27px wider than a 375px screen. */
+@media (max-width: 1199px) {
+  .navbarSearchContainer_Bca1,
+  [class*="navbarSearchContainer"] {
+    min-width: 0;
+  }
+
+  .navbar__search {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .navbar__search-input {
-    min-width: 120px !important;
+    min-width: 0;
   }
 }
 
-/* Shift search to the right between 997px and 1150px to avoid overlap with API Reference */
-@media (min-width: 997px) and (max-width: 1150px) {
+@media (min-width: 997px) and (max-width: 1199px) {
   .navbarSearchContainer_Bca1,
   [class*="navbarSearchContainer"] {
-    margin-left: 150px !important;
+    flex: 0 0 auto;
+    margin-left: 8px;
+  }
+
+  .navbar__search-input {
+    width: 36px !important;
+    padding-right: 0 !important;
+    transition: width 0.15s ease;
+  }
+
+  .navbar__search-input::placeholder {
+    color: transparent;
+  }
+
+  .navbar__search-input:focus {
+    width: 220px !important;
+  }
+
+  .navbar__search-input:not(:focus) ~ [class*="searchHintContainer"] {
+    display: none !important;
+  }
+}
+
+@media (max-width: 996px) {
+  .navbarSearchContainer_Bca1,
+  [class*="navbarSearchContainer"] {
+    flex: 1 1 auto;
+    display: flex;
+    justify-content: flex-end;
   }
 }
 
@@ -1220,8 +1286,8 @@ input:focus-visible {
 .scalar-api-reference,
 [data-theme='light'] .scalar-api-reference {
   /* Typography */
-  --scalar-font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --scalar-font-code: 'JetBrains Mono', 'Fira Code', monospace;
+  --scalar-font: var(--ifm-font-family-base);
+  --scalar-font-code: var(--ifm-font-family-monospace);
 
   /* Colors - matching Docusaurus light theme */
   --scalar-color-1: #111111;
@@ -1262,8 +1328,8 @@ input:focus-visible {
 /* Dark mode */
 [data-theme='dark'] .scalar-api-reference {
   /* Typography */
-  --scalar-font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --scalar-font-code: 'JetBrains Mono', 'Fira Code', monospace;
+  --scalar-font: var(--ifm-font-family-base);
+  --scalar-font-code: var(--ifm-font-family-monospace);
 
   /* Colors - matching Docusaurus dark theme */
   --scalar-color-1: #fafafa;

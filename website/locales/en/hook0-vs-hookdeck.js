@@ -14,7 +14,7 @@ module.exports = {
     eyebrow: 'Comparison',
     titleBefore: 'Hook0 vs Hookdeck',
     titleAccent: 'Open-Source Webhook Platform Alternative',
-    subtitle: 'Looking for a Hookdeck alternative? Hook0 is a 100% open-source, EU-hosted webhook platform with no vendor lock-in. Hookdeck splits the job between an Event Gateway and Outpost, its delivery product. Here is what each one actually covers.',
+    subtitle: 'Looking for a Hookdeck alternative? Hook0 is an open-source (SSPL-1.0), EU-hosted webhook platform with no vendor lock-in. Hookdeck splits the job between an Event Gateway and Outpost, its delivery product. Here is what each one actually covers.',
     ctaPrimary: 'Start Free',
     ctaSecondary: 'Try the Playground',
   },
