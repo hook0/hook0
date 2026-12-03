@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT user__id\n            FROM iam.\"user\"\n            WHERE user__id = $1\n            FOR NO KEY UPDATE\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user__id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "iam.\"user\"",
+            "name": "user__id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7bd796ea2e590d938b64ec19507b14cca4f01a3d6d69e304f1095fe834793d07"
+}

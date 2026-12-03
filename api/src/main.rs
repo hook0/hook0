@@ -1184,7 +1184,7 @@ async fn main() -> anyhow::Result<()> {
         let statement_timeout = config.db_statement_timeout;
         if !statement_timeout.is_zero() && quotas::LOCK_TIMEOUT >= statement_timeout {
             warn!(
-                "DB_STATEMENT_TIMEOUT ({}) should be greater than the quota lock timeout ({})",
+                "DB_STATEMENT_TIMEOUT ({}) should be greater than the row lock timeout ({})",
                 humanize::humanize_duration(statement_timeout),
                 humanize::humanize_duration(quotas::LOCK_TIMEOUT),
             );

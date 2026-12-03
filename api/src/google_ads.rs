@@ -1096,6 +1096,43 @@ pub(crate) mod test_support {
         .expect("seed membership");
     }
 
+    /// How long a test waits for the request it fired to queue behind the
+    /// transaction the test holds. Generous: in an unoptimized build, Argon2
+    /// alone can take seconds before a login or a password change reaches the
+    /// lock.
+    pub(crate) const QUEUEING_TIMEOUT: Duration = Duration::from_secs(15);
+
+    /// Wait until some connection to the test database waits on a lock: the
+    /// request fired alongside is queued behind the transaction the test holds.
+    /// Returns whether that happened within [`QUEUEING_TIMEOUT`] of wall-clock
+    /// time, the polling queries included.
+    pub(crate) async fn some_backend_waits_on_a_lock(pool: &PgPool) -> bool {
+        let step = Duration::from_millis(25);
+        tokio::time::timeout(QUEUEING_TIMEOUT, async {
+            let mut waiting = false;
+            while !waiting {
+                waiting = sqlx::query_scalar(
+                    "
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM pg_stat_activity
+                            WHERE datname = current_database()
+                                AND wait_event_type = 'Lock'
+                        )
+                    ",
+                )
+                .fetch_one(pool)
+                .await
+                .expect("read pg_stat_activity");
+                if !waiting {
+                    tokio::time::sleep(step).await;
+                }
+            }
+        })
+        .await
+        .is_ok()
+    }
+
     /// Mint a user access token for (user, org, role) and persist the matching
     /// `iam.token` row, so the biscuit middleware accepts it like a real login.
     pub(crate) async fn issue_user_token(

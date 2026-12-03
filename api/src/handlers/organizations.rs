@@ -16,7 +16,8 @@ use crate::hook0_client::{
 };
 use crate::iam::{
     Action, AuthorizeServiceToken, AuthorizedToken, AuthorizedUserToken, Role,
-    authorize_for_organization, authorize_only_user, revoke_user_session_tokens,
+    authorize_for_organization, authorize_only_user, lock_member_sessions,
+    revoke_user_session_tokens,
 };
 use crate::onboarding::{
     OnboardingStepStatus, OrganizationOnboardingSteps, get_organization_onboarding_steps,
@@ -652,24 +653,34 @@ pub async fn revoke(
     // organization until their frozen-role token expires on its own.
     let mut tx = state.db.begin().await?;
 
-    let deleted = query!(
-        "
-            DELETE FROM iam.user__organization
-            WHERE user__id = $1
-                AND organization__id = $2
-        ",
-        &body.user_id,
-        &organization_id,
-    )
-    .execute(&mut *tx)
-    .await?;
+    // The target's session lock comes before their membership row, in the order a
+    // user deletion takes them (see `lock_user_sessions`). It is only taken for a
+    // member of this organization: a non-member is refused below without the
+    // DELETE even running.
+    let deleted = if lock_member_sessions(&mut tx, &body.user_id, &organization_id).await? {
+        query!(
+            "
+                DELETE FROM iam.user__organization
+                WHERE user__id = $1
+                    AND organization__id = $2
+            ",
+            &body.user_id,
+            &organization_id,
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+    } else {
+        0
+    };
 
     // The revocation below spans every organization of the target, so it only runs
     // for an actual member of this one. Reading the DELETE's own count, rather than
-    // a SELECT beforehand, leaves no window for the membership to change in between.
-    // The refused branch drops the transaction, which rolls it back.
-    if deleted.rows_affected() > 0 {
-        revoke_user_session_tokens(&mut *tx, &body.user_id).await?;
+    // the membership seen while locking, leaves no window for the membership to
+    // change in between. The refused branch drops the transaction, which rolls it
+    // back.
+    if deleted > 0 {
+        revoke_user_session_tokens(&mut tx, &body.user_id).await?;
 
         tx.commit().await?;
 
@@ -736,28 +747,37 @@ pub async fn edit_role(
     // `revoke_user_session_tokens`).
     let mut tx = state.db.begin().await?;
 
-    let updated = query!(
-        "
-            UPDATE iam.user__organization
-            SET role = $1
-            WHERE user__id = $2
-                AND organization__id = $3
-        ",
-        &body.role,
-        &body.user_id,
-        &organization_id,
-    )
-    .execute(&mut *tx)
-    .await?;
+    // The target's session lock comes before their membership row, in the order a
+    // user deletion takes them (see `lock_user_sessions`). It is only taken for a
+    // member of this organization: a non-member is refused below without the
+    // UPDATE even running.
+    let updated = if lock_member_sessions(&mut tx, &body.user_id, &organization_id).await? {
+        query!(
+            "
+                UPDATE iam.user__organization
+                SET role = $1
+                WHERE user__id = $2
+                    AND organization__id = $3
+            ",
+            &body.role,
+            &body.user_id,
+            &organization_id,
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+    } else {
+        0
+    };
 
     // The revocation below spans every organization of the target, so it is only
     // legitimate for an actual member of this one: without this check, an editor of
     // any organization could log out an arbitrary user by naming their id. The
     // refused branch drops the transaction, which rolls it back.
-    if updated.rows_affected() > 0 {
+    if updated > 0 {
         // A user access token carries the role frozen at emission, so the new role is
         // not honored until the old token dies. Force its immediate re-derivation.
-        revoke_user_session_tokens(&mut *tx, &body.user_id).await?;
+        revoke_user_session_tokens(&mut tx, &body.user_id).await?;
 
         tx.commit().await?;
 
@@ -1124,7 +1144,8 @@ mod quota_race_tests {
 #[cfg(test)]
 mod role_revocation_tests {
     use crate::google_ads::test_support::{
-        issue_user_token, seed_membership, seed_org, seed_user, test_state,
+        issue_user_token, seed_membership, seed_org, seed_user, some_backend_waits_on_a_lock,
+        test_state,
     };
     use actix_web::body::MessageBody;
     use actix_web::dev::{ServiceFactory, ServiceRequest, ServiceResponse};
@@ -1415,6 +1436,118 @@ mod role_revocation_tests {
             after.status(),
             actix_web::http::StatusCode::FORBIDDEN,
             "the revoked member's token must be rejected"
+        );
+    }
+
+    /// Fire `$request` while a deletion of `$victim` holds their user row, finish
+    /// that deletion once the request waits on it, and return the request's
+    /// status.
+    ///
+    /// A user deletion locks the user row first, then their memberships through
+    /// `ON DELETE CASCADE`. A handler that locked the membership first and then
+    /// waited on the user row would close a cycle with it, and Postgres would
+    /// abort one side with `40P01`. A macro rather than a function because the
+    /// type of an initialized actix test service is not nameable here.
+    macro_rules! race_a_user_deletion {
+        ($app:expr, $pool:expr, $victim:expr, $request:expr) => {{
+            let mut deletion = $pool.begin().await.expect("begin user deletion");
+            // What `DELETE FROM iam.user` locks before the cascade reaches the
+            // memberships.
+            sqlx::query(r#"SELECT 1 FROM iam."user" WHERE user__id = $1 FOR UPDATE"#)
+                .bind($victim)
+                .execute(&mut *deletion)
+                .await
+                .expect("lock the user row");
+
+            let finish_deletion = async {
+                let queued = some_backend_waits_on_a_lock(&$pool).await;
+                let deleted = sqlx::query(r#"DELETE FROM iam."user" WHERE user__id = $1"#)
+                    .bind($victim)
+                    .execute(&mut *deletion)
+                    .await
+                    .map(|done| done.rows_affected());
+                // Ends the transaction either way: Postgres answers the COMMIT of
+                // an aborted transaction with a rollback.
+                deletion.commit().await.expect("end the user deletion");
+                (queued, deleted)
+            };
+            let (response, (queued, deleted)) =
+                tokio::join!(test::call_service(&$app, $request), finish_deletion);
+
+            assert!(
+                queued,
+                "the request must queue behind the user deletion in progress"
+            );
+            assert_eq!(
+                deleted.expect("the user deletion must not deadlock against the request"),
+                1,
+                "the user deletion must go through"
+            );
+            response.status()
+        }};
+    }
+
+    /// `edit_role` locks the target's user row before their membership, in the
+    /// order a user deletion takes them, so the two queue one behind the other
+    /// instead of deadlocking.
+    #[sqlx::test]
+    async fn edit_role_racing_a_user_deletion_queues_behind_it(pool: PgPool) {
+        let keypair = biscuit_auth::KeyPair::new();
+        let private_key = keypair.private();
+
+        let admin = seed_user(&pool).await;
+        let org = seed_org(&pool, admin).await;
+        seed_membership(&pool, admin, org, "editor").await;
+        let admin_token = issue_user_token(&pool, &private_key, admin, org, "editor").await;
+
+        let victim = seed_user(&pool).await;
+        seed_membership(&pool, victim, org, "editor").await;
+
+        let app = test::init_service(test_app(&pool, &private_key).await).await;
+
+        let edit = test::TestRequest::put()
+            .uri(&format!("/api/v1/organizations/{org}/invite"))
+            .insert_header(("Authorization", format!("Bearer {admin_token}")))
+            .set_json(serde_json::json!({"user_id": victim, "role": "viewer"}))
+            .to_request();
+        let status = race_a_user_deletion!(app, pool, victim, edit);
+
+        assert_eq!(
+            status,
+            actix_web::http::StatusCode::NOT_FOUND,
+            "once the user is gone, there is no membership left to edit"
+        );
+    }
+
+    /// `revoke` locks the target's user row before their membership, in the order
+    /// a user deletion takes them, so the two queue one behind the other instead
+    /// of deadlocking.
+    #[sqlx::test]
+    async fn revoke_racing_a_user_deletion_queues_behind_it(pool: PgPool) {
+        let keypair = biscuit_auth::KeyPair::new();
+        let private_key = keypair.private();
+
+        let admin = seed_user(&pool).await;
+        let org = seed_org(&pool, admin).await;
+        seed_membership(&pool, admin, org, "editor").await;
+        let admin_token = issue_user_token(&pool, &private_key, admin, org, "editor").await;
+
+        let victim = seed_user(&pool).await;
+        seed_membership(&pool, victim, org, "editor").await;
+
+        let app = test::init_service(test_app(&pool, &private_key).await).await;
+
+        let revoke = test::TestRequest::delete()
+            .uri(&format!("/api/v1/organizations/{org}/invite"))
+            .insert_header(("Authorization", format!("Bearer {admin_token}")))
+            .set_json(serde_json::json!({"user_id": victim}))
+            .to_request();
+        let status = race_a_user_deletion!(app, pool, victim, revoke);
+
+        assert_eq!(
+            status,
+            actix_web::http::StatusCode::NOT_FOUND,
+            "once the user is gone, there is no membership left to revoke"
         );
     }
 }

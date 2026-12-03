@@ -8,7 +8,7 @@ use lettre::message::Mailbox;
 use paperclip::actix::web::{Data, Json};
 use paperclip::actix::{Apiv2Schema, CreatedJson, NoContent, api_v2_operation};
 use serde::{Deserialize, Serialize};
-use sqlx::{Acquire, PgPool, Postgres, query, query_as, query_scalar};
+use sqlx::{Acquire, PgPool, Postgres, Transaction, query, query_as, query_scalar};
 use std::str::FromStr;
 use std::time::Duration;
 use tracing::{debug, error, warn};
@@ -19,7 +19,8 @@ use validator::Validate;
 use crate::iam::{
     Action, authorize_email_verification, authorize_only_user, authorize_refresh_token,
     authorize_reset_password, create_refresh_token, create_reset_password_token,
-    create_user_access_token,
+    create_user_access_token, lock_user_sessions, revoke_session_tokens,
+    revoke_user_session_tokens,
 };
 use crate::mailer::{Mail, Mailer};
 use crate::openapi::{OaBiscuitRefresh, OaBiscuitUserAccess};
@@ -141,7 +142,18 @@ pub async fn login(
 
         if password_valid {
             if user.email_verified_at.is_some() {
-                do_login(&state.db, &state.biscuit_private_key, user, None).await
+                // Verified against the hash read above, without the session lock
+                // (hashing takes ~100ms and must not hold it): `do_login` checks
+                // under the lock that this is still the account's password.
+                do_login(
+                    &state.db,
+                    &state.biscuit_private_key,
+                    SessionGrant::Password {
+                        user_id: user.user_id,
+                        verified_hash: user.password_hash,
+                    },
+                )
+                .await
             } else {
                 Err(Hook0Problem::AuthEmailNotVerified)
             }
@@ -155,7 +167,15 @@ pub async fn login(
                 let user =
                     import_user_from_keycloak(&state, &body.email.to_lowercase(), &body.password)
                         .await?;
-                do_login(&state.db, &state.biscuit_private_key, user, None).await
+                do_login(
+                    &state.db,
+                    &state.biscuit_private_key,
+                    SessionGrant::Password {
+                        user_id: user.user_id,
+                        verified_hash: user.password_hash,
+                    },
+                )
+                .await
             } else {
                 Err(Hook0Problem::AuthFailedLogin)
             }
@@ -308,14 +328,202 @@ async fn import_user_from_keycloak(
     }
 }
 
-async fn do_login<'a, A: Acquire<'a, Database = Postgres>>(
-    db: A,
+/// What entitles a caller to a new session pair.
+///
+/// [`do_login`] checks it again once it holds [`lock_user_sessions`]: whatever
+/// the handler checked before taking the lock may have stopped holding while it
+/// waited, and a session is only minted on the state the lock makes final.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SessionGrant {
+    /// The caller proved they know the password whose hash was `verified_hash`
+    /// when they were checked (login). Still holds if that is still the stored
+    /// hash.
+    Password {
+        user_id: Uuid,
+        verified_hash: String,
+    },
+    /// The caller presented refresh token `token_id` of session `session_id`.
+    /// Still holds if that token can still be exchanged; the new pair continues
+    /// the same session.
+    Refresh {
+        user_id: Uuid,
+        token_id: Uuid,
+        session_id: Uuid,
+    },
+    /// The caller presented a valid email verification link of the user. Still
+    /// holds if the account is not verified yet: checking that and spending the
+    /// link are one statement, in the transaction that mints the pair, so a mint
+    /// that fails leaves the link usable. No revocation takes a verification
+    /// back: what keeps the pair it mints current is only that the user and
+    /// their roles are read under the lock.
+    EmailVerification { user_id: Uuid },
+}
+
+impl SessionGrant {
+    fn user_id(&self) -> Uuid {
+        match self {
+            Self::Password { user_id, .. }
+            | Self::Refresh { user_id, .. }
+            | Self::EmailVerification { user_id } => *user_id,
+        }
+    }
+
+    /// The session the new pair belongs to: the one being continued on a
+    /// refresh, a new one otherwise.
+    fn session_id(&self) -> Uuid {
+        match self {
+            Self::Refresh { session_id, .. } => *session_id,
+            Self::Password { .. } | Self::EmailVerification { .. } => Uuid::new_v4(),
+        }
+    }
+
+    /// The answer when the grant no longer holds, given the user as read under
+    /// the lock (`None` if the account is gone). For a password or a refresh it
+    /// is the very one the caller gets when the same check fails before the lock
+    /// is even taken, so the two cannot be told apart. For an email verification
+    /// it says whether the account is already verified (the link was used,
+    /// "sign in") or gone ("start over"); that leaks nothing, since the valid
+    /// signature already proves the caller holds a link issued for that user.
+    fn refusal(&self, user: Option<&UserLookup>) -> Hook0Problem {
+        match self {
+            Self::Password { .. } => Hook0Problem::AuthFailedLogin,
+            Self::Refresh { .. } => Hook0Problem::AuthInvalidBiscuit,
+            Self::EmailVerification { .. } => {
+                if user.is_some_and(|user| user.email_verified_at.is_some()) {
+                    Hook0Problem::AuthEmailAlreadyVerified
+                } else {
+                    Hook0Problem::AuthEmailExpired
+                }
+            }
+        }
+    }
+}
+
+/// Mint a new session pair for the user `grant` names, if `grant` still holds.
+///
+/// This is the only way a session is minted. It runs in its own transaction,
+/// under [`lock_user_sessions`], so it is ordered against every revocation of
+/// the user's sessions:
+/// - a revocation that committed first is seen here: a password grant fails on
+///   the replaced hash, a refresh grant on the expired token, and whatever is
+///   minted carries the roles read after it (an email verification grant has
+///   nothing a revocation can take back, so it relies on that alone);
+/// - a revocation that waits for this transaction expires the pair it minted.
+async fn do_login(
+    db: &PgPool,
+    biscuit_private_key: &PrivateKey,
+    grant: SessionGrant,
+) -> Result<CreatedJson<LoginResponse>, Hook0Problem> {
+    let user_id = grant.user_id();
+    let mut tx = db.begin().await?;
+
+    lock_user_sessions(&mut tx, &user_id).await?;
+
+    // Read after the lock, so it reflects whatever a transaction that held it
+    // before committed (a new password hash, new roles, a new name).
+    let user = query_as!(
+        UserLookup,
+        "
+            SELECT user__id AS user_id, password AS password_hash, email, first_name, last_name, email_verified_at
+            FROM iam.user
+            WHERE user__id = $1
+        ",
+        &user_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let granted_user = match user {
+        Some(user) => {
+            if grant_still_holds(&mut tx, &grant, &user).await? {
+                Ok(user)
+            } else {
+                Err(grant.refusal(Some(&user)))
+            }
+        }
+        None => Err(grant.refusal(None)),
+    };
+
+    match granted_user {
+        Ok(user) => {
+            let response =
+                mint_session(&mut tx, biscuit_private_key, user, grant.session_id()).await?;
+            tx.commit().await?;
+            Ok(CreatedJson(response))
+        }
+        // Dropping the transaction rolls back whatever it did, the lock and any
+        // grant it spent included.
+        Err(refusal) => Err(refusal),
+    }
+}
+
+/// Check `grant` against the state [`lock_user_sessions`] made final. A refresh
+/// or an email verification grant is also spent here: checking it and spending
+/// it (rotating the token, verifying the account) are one statement, rolled
+/// back with the rest of the transaction if the mint fails.
+async fn grant_still_holds(
+    tx: &mut Transaction<'_, Postgres>,
+    grant: &SessionGrant,
+    user: &UserLookup,
+) -> Result<bool, Hook0Problem> {
+    match grant {
+        SessionGrant::Password { verified_hash, .. } => Ok(&user.password_hash == verified_hash),
+        SessionGrant::Refresh {
+            user_id, token_id, ..
+        } => {
+            // Rotation: the presented refresh token stops working shortly after it
+            // is used, not at once. If the response carrying the new pair never
+            // reaches the client (page reloaded or closed mid-request), the client
+            // still holds only this token; the grace window lets it replay the
+            // refresh instead of being logged out. `LEAST` keeps replays from
+            // pushing the deadline back, so the window opens at the first use and
+            // never grows. A token that matches nothing (expired, revoked) grants
+            // nothing.
+            let rotated = query!(
+                "
+                    UPDATE iam.token
+                    SET expired_at = LEAST(expired_at, statement_timestamp() + make_interval(secs => $3))
+                    WHERE token__id = $1
+                        AND user__id = $2
+                        AND type = 'refresh'
+                        AND expired_at > statement_timestamp()
+                ",
+                token_id,
+                user_id,
+                REFRESH_TOKEN_REUSE_GRACE.as_secs_f64(),
+            )
+            .execute(&mut **tx)
+            .await?;
+            Ok(rotated.rows_affected() == 1)
+        }
+        SessionGrant::EmailVerification { user_id } => {
+            // The `email_verified_at IS NULL` guard makes the link single use: a
+            // replay (double click, back button, forwarded copy) matches nothing
+            // and mints nothing.
+            let verified = query!(
+                "
+                    UPDATE iam.user
+                    SET email_verified_at = statement_timestamp()
+                    WHERE user__id = $1
+                        AND email_verified_at IS NULL
+                ",
+                user_id,
+            )
+            .execute(&mut **tx)
+            .await?;
+            Ok(verified.rows_affected() == 1)
+        }
+    }
+}
+
+/// Create and persist a new session pair for `user` in `session_id`. Only
+/// [`do_login`] calls it, once it holds [`lock_user_sessions`].
+async fn mint_session(
+    tx: &mut Transaction<'_, Postgres>,
     biscuit_private_key: &PrivateKey,
     user: UserLookup,
-    session_id: Option<Uuid>,
-) -> Result<CreatedJson<LoginResponse>, Hook0Problem> {
-    let mut db = db.acquire().await?;
-
+    session_id: Uuid,
+) -> Result<LoginResponse, Hook0Problem> {
     #[derive(Debug, Clone)]
     struct OrganizationRole {
         organization_id: Uuid,
@@ -330,14 +538,13 @@ async fn do_login<'a, A: Acquire<'a, Database = Postgres>>(
         ",
         &user.user_id,
     )
-    .fetch_all(&mut *db)
+    .fetch_all(&mut **tx)
     .await
     .map_err(Hook0Problem::from)?
     .into_iter()
     .map(|or| (or.organization_id, or.role))
     .collect::<Vec<_>>();
 
-    let session_id = session_id.unwrap_or_else(Uuid::new_v4);
     let access_token_id = Uuid::new_v4();
     let (access_token, access_token_expiration) = create_user_access_token(
         biscuit_private_key,
@@ -396,7 +603,7 @@ async fn do_login<'a, A: Acquire<'a, Database = Postgres>>(
         &refresh_token.revocation_id,
         refresh_token_expiration,
     )
-    .execute(&mut *db)
+    .execute(&mut **tx)
     .await?;
 
     query!(
@@ -407,10 +614,10 @@ async fn do_login<'a, A: Acquire<'a, Database = Postgres>>(
         ",
         &user.user_id,
     )
-    .execute(&mut *db)
+    .execute(&mut **tx)
     .await?;
 
-    Ok(CreatedJson(LoginResponse {
+    Ok(LoginResponse {
         access_token: access_token.serialized_biscuit,
         access_token_expiration,
         refresh_token: refresh_token.serialized_biscuit,
@@ -419,7 +626,7 @@ async fn do_login<'a, A: Acquire<'a, Database = Postgres>>(
         email: user.email,
         first_name: user.first_name,
         last_name: user.last_name,
-    }))
+    })
 }
 
 /// How long a refresh token stays usable after it has been exchanged for a new
@@ -443,50 +650,19 @@ pub async fn refresh(
 ) -> Result<CreatedJson<LoginResponse>, Hook0Problem> {
     let token = authorize_refresh_token(&biscuit, state.max_authorization_time)?;
 
-    let mut tx = state.db.begin().await?;
-
-    // Rotation: the presented refresh token stops working shortly after it is
-    // used, not at once. If the response carrying the new pair never reaches
-    // the client (page reloaded or closed mid-request), the client still holds
-    // only this token; the grace window lets it replay the refresh instead of
-    // being logged out. `LEAST` keeps replays from pushing the deadline back,
-    // so the window opens at the first use and never grows.
-    query!(
-        "
-                UPDATE iam.token
-                SET expired_at = LEAST(expired_at, statement_timestamp() + make_interval(secs => $2))
-                WHERE token__id = $1
-                    AND type = 'refresh'
-                    AND expired_at > statement_timestamp()
-            ",
-        &token.token_id,
-        REFRESH_TOKEN_REUSE_GRACE.as_secs_f64(),
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    let user = query_as!(
-            UserLookup,
-            "
-                SELECT user__id AS user_id, password AS password_hash, email, first_name, last_name, email_verified_at
-                FROM iam.user
-                WHERE user__id = $1
-            ",
-            &token.user_id,
-        )
-        .fetch_one(&state.db)
-        .await
-        .map_err(Hook0Problem::from)?;
-
-    let res = do_login(
-        &mut tx,
+    // The middleware found the token unexpired, but outside any transaction:
+    // `do_login` checks it again, and rotates it, under the user's session lock
+    // (see `grant_still_holds`).
+    do_login(
+        &state.db,
         &state.biscuit_private_key,
-        user,
-        Some(token.session_id),
+        SessionGrant::Refresh {
+            user_id: token.user_id,
+            token_id: token.token_id,
+            session_id: token.session_id,
+        },
     )
-    .await?;
-    tx.commit().await?;
-    Ok(res)
+    .await
 }
 
 #[api_v2_operation(
@@ -510,20 +686,9 @@ pub async fn logout(
         state.debug_authorizer,
     )?;
 
-    query!(
-        "
-            UPDATE iam.token
-            SET expired_at = statement_timestamp()
-            WHERE user__id = $1
-                AND expired_at > statement_timestamp()
-                AND session_id = $2
-                AND type IN ('user_access', 'refresh')
-        ",
-        &token.user_id,
-        &token.session_id,
-    )
-    .execute(&state.db)
-    .await?;
+    let mut tx = state.db.begin().await?;
+    revoke_session_tokens(&mut tx, &token.user_id, &token.session_id).await?;
+    tx.commit().await?;
 
     Ok(NoContent)
 }
@@ -553,133 +718,107 @@ pub async fn verify_email(
         })?;
 
     if let Ok(token) = authorize_email_verification(&token) {
-        struct VerifiedUser {
-            email: String,
-            first_name: String,
-            last_name: String,
-        }
-        let verified_user = query_as!(
-            VerifiedUser,
-            "
-                UPDATE iam.user
-                SET email_verified_at = statement_timestamp()
-                WHERE user__id = $1 AND email_verified_at IS NULL
-                RETURNING email, first_name, last_name
-            ",
-            &token.user_id,
+        // Verify the account and open a session right away, so the user lands
+        // authenticated on the wizard instead of being bounced to the login
+        // form. Both happen in one transaction, under the user's session lock
+        // (see `SessionGrant::EmailVerification`): a session that cannot be
+        // minted (lock timeout, database error) rolls the verification back, and
+        // the same link works on retry. A replayed link, or one whose account is
+        // gone, is refused there and mints nothing.
+        let session = do_login(
+            &state.db,
+            &state.biscuit_private_key,
+            SessionGrant::EmailVerification {
+                user_id: token.user_id,
+            },
         )
-        .fetch_optional(&state.db)
         .await?;
 
-        if let Some(user) = verified_user {
-            // Fire the Google Ads "signup" conversion. Done after the email is
-            // confirmed so unverified / bot signups never reach Google Ads.
-            // The attribution row is KEPT (gclid retained) so the later
-            // first-event / first-webhook-delivered conversions can reuse the
-            // gclid. The `signup_uploaded_at IS NULL` guard makes this fire at
-            // most once per user. The row is cleaned up by the 30-day job, or its
-            // gclid is nulled once every enabled conversion is uploaded (data
-            // minimisation).
-            if let Some(client) = state.google_ads.as_ref().cloned() {
-                let attribution = query!(
-                    "
-                        UPDATE iam.signup_attribution
-                        SET signup_uploaded_at = statement_timestamp()
-                        WHERE user__id = $1
-                          AND signup_uploaded_at IS NULL
-                          AND gclid IS NOT NULL
-                        RETURNING gclid
-                    ",
-                    &token.user_id,
-                )
-                .fetch_optional(&state.db)
-                .await?;
+        // The account is verified and the session committed. What follows runs
+        // at most once per user, on the single unverified→verified transition,
+        // outside the lock, and is best effort: a failure is logged, never
+        // answered, since retrying the link would only meet a verified account.
 
-                if let Some(row) = attribution
-                    && let Some(gclid) = row.gclid
-                {
-                    let first_event_tracking_enabled = client.has_first_event_conversion();
-                    let first_webhook_delivered_tracking_enabled =
-                        client.has_first_webhook_delivered_conversion();
-                    crate::google_ads::spawn_upload(
-                        client,
-                        gclid,
-                        crate::google_ads::ConversionKind::Signup,
-                    );
-                    // The first event (and even the first webhook delivery) can
-                    // happen before email verification, so gate on every enabled
-                    // conversion before minimising the gclid.
-                    crate::google_ads::clear_gclid_if_fully_uploaded_by_user(
-                        &state.db,
-                        &token.user_id,
-                        first_event_tracking_enabled,
-                        first_webhook_delivered_tracking_enabled,
-                    )
-                    .await;
-                }
-            }
-
-            // Send the welcome email post-verification (non-blocking: the
-            // verification itself MUST succeed regardless of SMTP availability).
-            // The UPDATE ... WHERE email_verified_at IS NULL filter above
-            // guarantees the welcome can only fire once per user (idempotent
-            // even on double-click on the verify link).
-            match Address::from_str(&user.email) {
-                Ok(address) => {
-                    let recipient = Mailbox::new(
-                        Some(format!("{} {}", user.first_name, user.last_name)),
-                        address,
-                    );
-                    let welcome_mail = crate::mailer::Mail::Welcome {
-                        recipient_first_name: Some(user.first_name.clone()),
-                    };
-                    if let Err(e) = state.mailer.send_mail(welcome_mail, recipient).await {
-                        warn!("Could not send welcome email to {}: {e}", user.email);
-                    }
-                }
-                Err(e) => warn!("Could not parse verified user email for welcome message: {e}"),
-            }
-
-            // Open a session right away so the user lands authenticated on the
-            // wizard instead of being bounced to the login form. This is safe:
-            // the `email_verified_at IS NULL` guard on the UPDATE above means
-            // this branch runs at most once per user, on the single
-            // unverified→verified transition, so a replayed (still valid)
-            // verification token can never mint a second session. `password_hash`
-            // is required by `UserLookup` but never read by `do_login`.
-            let session_user = UserLookup {
-                user_id: token.user_id,
-                password_hash: String::new(),
-                email: user.email,
-                first_name: user.first_name,
-                last_name: user.last_name,
-                email_verified_at: Some(Utc::now()),
-            };
-            do_login(&state.db, &state.biscuit_private_key, session_user, None).await
-        } else {
-            // Nothing to update: the link was already used, or the account is
-            // gone. Telling the two apart is the difference between "sign in"
-            // and "start over", and it leaks nothing — a valid signature already
-            // proves the caller holds a link we issued for that very user.
-            let already_verified = query_scalar!(
-                "SELECT email_verified_at IS NOT NULL FROM iam.user WHERE user__id = $1",
+        // Fire the Google Ads "signup" conversion. Done after the email is
+        // confirmed so unverified / bot signups never reach Google Ads.
+        // The attribution row is KEPT (gclid retained) so the later
+        // first-event / first-webhook-delivered conversions can reuse the
+        // gclid. The `signup_uploaded_at IS NULL` guard makes this fire at
+        // most once per user. The row is cleaned up by the 30-day job, or its
+        // gclid is nulled once every enabled conversion is uploaded (data
+        // minimisation).
+        if let Some(client) = state.google_ads.as_ref().cloned() {
+            let attribution = query!(
+                "
+                    UPDATE iam.signup_attribution
+                    SET signup_uploaded_at = statement_timestamp()
+                    WHERE user__id = $1
+                      AND signup_uploaded_at IS NULL
+                      AND gclid IS NOT NULL
+                    RETURNING gclid
+                ",
                 &token.user_id,
             )
             .fetch_optional(&state.db)
-            .await?
-            .flatten()
-            .unwrap_or(false);
-
-            if already_verified {
-                debug!(
-                    "User {} tried to verify its email whereas it is already verified",
-                    &token.user_id
+            .await
+            .unwrap_or_else(|e| {
+                warn!(
+                    target: "api::signup_attribution",
+                    error = %e,
+                    "failed to claim the signup conversion"
                 );
-                Err(Hook0Problem::AuthEmailAlreadyVerified)
-            } else {
-                Err(Hook0Problem::AuthEmailExpired)
+                None
+            });
+
+            if let Some(row) = attribution
+                && let Some(gclid) = row.gclid
+            {
+                let first_event_tracking_enabled = client.has_first_event_conversion();
+                let first_webhook_delivered_tracking_enabled =
+                    client.has_first_webhook_delivered_conversion();
+                crate::google_ads::spawn_upload(
+                    client,
+                    gclid,
+                    crate::google_ads::ConversionKind::Signup,
+                );
+                // The first event (and even the first webhook delivery) can
+                // happen before email verification, so gate on every enabled
+                // conversion before minimising the gclid.
+                crate::google_ads::clear_gclid_if_fully_uploaded_by_user(
+                    &state.db,
+                    &token.user_id,
+                    first_event_tracking_enabled,
+                    first_webhook_delivered_tracking_enabled,
+                )
+                .await;
             }
         }
+
+        // Send the welcome email post-verification in a detached task: the
+        // session is already committed, so the response neither waits on SMTP
+        // nor fails with it. A failed send is logged there and never retried.
+        let user = &session.0;
+        match Address::from_str(&user.email) {
+            Ok(address) => {
+                let recipient = Mailbox::new(
+                    Some(format!("{} {}", user.first_name, user.last_name)),
+                    address,
+                );
+                let welcome_mail = crate::mailer::Mail::Welcome {
+                    recipient_first_name: Some(user.first_name.clone()),
+                };
+                let mailer = state.mailer.clone();
+                let user_id = user.user_id;
+                tokio::spawn(async move {
+                    if let Err(e) = mailer.send_mail(welcome_mail, recipient).await {
+                        warn!("Could not send welcome email to user {user_id}: {e}");
+                    }
+                });
+            }
+            Err(e) => warn!("Could not parse verified user email for welcome message: {e}"),
+        }
+
+        Ok(session)
     } else {
         Err(Hook0Problem::AuthEmailExpired)
     }
@@ -1330,7 +1469,7 @@ pub async fn change_password(
     .ok_or(Hook0Problem::Forbidden)?;
 
     if !verify_password(
-        current_password_hash,
+        current_password_hash.clone(),
         body.current_password.clone(),
         token.user_id,
     )
@@ -1346,11 +1485,16 @@ pub async fn change_password(
         token.user_id,
     )
     .await?;
+    // Verified against the hash read above, without the session lock (hashing
+    // must not hold it): `store_new_password` writes only if that is still the
+    // account's password once it holds the lock.
     store_new_password(
         &state.db,
         password_hash.as_str(),
         token.user_id,
-        PasswordWrite::Change,
+        PasswordWrite::Change {
+            verified_hash: &current_password_hash,
+        },
     )
     .await?;
 
@@ -1406,20 +1550,23 @@ async fn check_and_hash_new_password<'a, A: Acquire<'a, Database = Postgres>>(
 ///
 /// A type rather than a flag because the two carry different obligations: a
 /// reset has a link to prove it may proceed, a change from the account settings
-/// has a session and nothing to present. Writing them as one function with a
-/// boolean would let a caller pass `false` and silently skip the only check
-/// standing between a leaked link and a stolen account.
+/// has a session and the hash its current password was verified against.
+/// Writing them as one function with a boolean would let a caller pass `false`
+/// and silently skip the only check standing between a leaked link and a stolen
+/// account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PasswordWrite {
+enum PasswordWrite<'a> {
     /// Driven by a reset link, which carries the nonce the account had when the
     /// link was minted.
     Reset { presented_nonce: Uuid },
-    /// Driven from the account settings by an authenticated user.
-    Change,
+    /// Driven from the account settings by an authenticated user, who proved
+    /// they know the password whose hash was `verified_hash` when they were
+    /// checked.
+    Change { verified_hash: &'a str },
 }
 
-/// Store an already checked and hashed password, and expire every token the
-/// account had, so a stolen session does not survive the change.
+/// Store an already checked and hashed password, and expire every session token
+/// the account had, so a stolen session does not survive the change.
 ///
 /// Both paths rotate `password_reset_nonce`, which is what retires every reset
 /// link outstanding for the account. On the reset path the rotation is also the
@@ -1431,14 +1578,24 @@ enum PasswordWrite {
 /// first and writing after would leave the ~100ms of Argon2 in between, which is
 /// all the room two concurrent uses of the same link need to both pass a check
 /// and both write.
+///
+/// The write runs under [`lock_user_sessions`], taken before the password row is
+/// touched: a session minted concurrently is either refused (it sees the new
+/// hash, or its refresh token already expired) or expired along with the others.
+/// On the change path the write is also guarded, under that lock, by the hash
+/// the current password was verified against: a reset that committed while the
+/// request was hashing is not overwritten by a password checked against the one
+/// it replaced.
 async fn store_new_password<'a, A: Acquire<'a, Database = Postgres>>(
     db: A,
     password_hash: &str,
     user_id: Uuid,
-    write: PasswordWrite,
+    write: PasswordWrite<'_>,
 ) -> Result<(), Hook0Problem> {
     let mut db = db.acquire().await?;
     let mut tx = db.begin().await?;
+
+    lock_user_sessions(&mut tx, &user_id).await?;
 
     let stored = match write {
         PasswordWrite::Reset { presented_nonce } => {
@@ -1457,16 +1614,18 @@ async fn store_new_password<'a, A: Acquire<'a, Database = Postgres>>(
             .execute(&mut *tx)
             .await?
         }
-        PasswordWrite::Change => {
+        PasswordWrite::Change { verified_hash } => {
             query!(
                 r#"
                     UPDATE iam."user"
                     SET password = $1,
                         password_reset_nonce = public.gen_random_uuid()
                     WHERE user__id = $2
+                        AND password = $3
                 "#,
                 password_hash,
                 &user_id,
+                verified_hash,
             )
             .execute(&mut *tx)
             .await?
@@ -1476,28 +1635,20 @@ async fn store_new_password<'a, A: Acquire<'a, Database = Postgres>>(
     // Nothing was written. On the reset path that means the link was already
     // used, or another one has been issued since, or the password has been
     // changed in the meantime — all of which are "this link is no longer good".
-    // On the change path the account is read before hashing and written after,
-    // on two different connections, so this means it disappeared in between:
-    // answering 204 would tell the user their password was changed when nothing
-    // was stored.
+    // On the change path the account is read and its current password verified
+    // before hashing, and written after, on two different connections, so this
+    // means it disappeared in between, or its password was replaced (a reset
+    // completed while this request was hashing). Answering 204 would tell the
+    // user their password was changed when nothing was stored; writing anyway
+    // would undo that reset with a password checked against the one it replaced.
     if stored.rows_affected() == 0 {
         return Err(match write {
             PasswordWrite::Reset { .. } => Hook0Problem::AuthEmailExpired,
-            PasswordWrite::Change => Hook0Problem::Forbidden,
+            PasswordWrite::Change { .. } => Hook0Problem::Forbidden,
         });
     }
 
-    query!(
-        "
-                UPDATE iam.token
-                SET expired_at = statement_timestamp()
-                WHERE user__id = $1
-                    AND (expired_at IS NULL OR expired_at > statement_timestamp())
-            ",
-        &user_id,
-    )
-    .execute(&mut *tx)
-    .await?;
+    revoke_user_session_tokens(&mut tx, &user_id).await?;
 
     tx.commit().await?;
 
@@ -2495,9 +2646,9 @@ mod verify_email_single_use_tests {
 
     /// Build a test service exposing only the verify-email endpoint against
     /// `pool`, and POST `token` to it. The SMTP transport in `test_state` points
-    /// at a dead port, so the post-verification welcome mail fails fast and is
-    /// swallowed — verification itself still answers, which is the behaviour under
-    /// test.
+    /// at a dead port, so the post-verification welcome mail, sent from a
+    /// detached task, fails in the background — verification itself still
+    /// answers, which is the behaviour under test.
     async fn verify(
         pool: &PgPool,
         private_key: &biscuit_auth::PrivateKey,
@@ -2565,6 +2716,119 @@ mod verify_email_single_use_tests {
         assert_eq!(
             verified_at, verified_at_after,
             "the replayed token must not re-stamp email_verified_at (no second mutation)"
+        );
+    }
+
+    /// Verifying the account and opening its session are one transaction: when
+    /// the session cannot be minted (here, the user's session lock stays held
+    /// past `LOCK_TIMEOUT`), the verification is rolled back with it, and the
+    /// same link still works once the lock is free.
+    #[sqlx::test]
+    async fn a_verification_that_cannot_open_a_session_leaves_the_link_usable(pool: PgPool) {
+        let keypair = biscuit_auth::KeyPair::new();
+        let email = format!("verify-retry-{}@example.com", Uuid::new_v4());
+        let user_id = seed_unverified_user(&pool, &email).await;
+        let token = create_email_verification_token(&keypair.private(), user_id)
+            .expect("create verification token")
+            .serialized_biscuit;
+
+        let mut holder = pool.begin().await.expect("begin lock holder");
+        crate::iam::lock_user_sessions(&mut holder, &user_id)
+            .await
+            .expect("take the session lock");
+
+        // Bounded so that a verification that waits on the lock without limit
+        // fails the test instead of hanging it.
+        let first = tokio::time::timeout(
+            crate::quotas::LOCK_TIMEOUT * 4,
+            verify(&pool, &keypair.private(), &token),
+        )
+        .await
+        .expect("the verification must give up on the lock past LOCK_TIMEOUT");
+        assert_eq!(
+            first.status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "a verification that cannot take the session lock must answer a retryable 503"
+        );
+        assert!(
+            email_verified_at(&pool, user_id).await.is_none(),
+            "a verification that opened no session must leave the account unverified"
+        );
+
+        holder.rollback().await.expect("release the session lock");
+
+        let retry = verify(&pool, &keypair.private(), &token).await;
+        assert_eq!(
+            retry.status(),
+            StatusCode::CREATED,
+            "the same link must verify the account once the lock is free"
+        );
+        assert!(
+            email_verified_at(&pool, user_id).await.is_some(),
+            "the retried verification stamps email_verified_at"
+        );
+    }
+
+    /// The verification is rolled back by a failure that comes after it, not
+    /// only by one that keeps it from running: here the account is marked
+    /// verified, then the insert of the session's tokens fails. The account must
+    /// stay unverified, and the same link must open a session once inserts work
+    /// again.
+    ///
+    /// The failure is forced at the database level (a CHECK constraint no token
+    /// row can satisfy), so the real handler runs its real transaction and hits a
+    /// real constraint violation.
+    #[sqlx::test]
+    async fn a_verification_whose_session_insert_fails_leaves_the_link_usable(pool: PgPool) {
+        let keypair = biscuit_auth::KeyPair::new();
+        let email = format!("verify-insert-fails-{}@example.com", Uuid::new_v4());
+        let user_id = seed_unverified_user(&pool, &email).await;
+        let token = create_email_verification_token(&keypair.private(), user_id)
+            .expect("create verification token")
+            .serialized_biscuit;
+
+        sqlx::query(
+            "ALTER TABLE iam.token ADD CONSTRAINT reject_minted_session CHECK (false) NOT VALID",
+        )
+        .execute(&pool)
+        .await
+        .expect("make the session's tokens impossible to insert");
+
+        let first = verify(&pool, &keypair.private(), &token).await;
+        assert_eq!(
+            first.status(),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "a verification whose session cannot be inserted must fail"
+        );
+        assert!(
+            email_verified_at(&pool, user_id).await.is_none(),
+            "a verification that opened no session must leave the account unverified"
+        );
+
+        sqlx::query("ALTER TABLE iam.token DROP CONSTRAINT reject_minted_session")
+            .execute(&pool)
+            .await
+            .expect("let the session's tokens be inserted again");
+
+        let retry = verify(&pool, &keypair.private(), &token).await;
+        assert_eq!(
+            retry.status(),
+            StatusCode::CREATED,
+            "the same link must verify the account once the session can be inserted"
+        );
+        assert!(
+            email_verified_at(&pool, user_id).await.is_some(),
+            "the retried verification stamps email_verified_at"
+        );
+        let session_tokens: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM iam.token WHERE user__id = $1")
+                .bind(user_id)
+                .fetch_one(&pool)
+                .await
+                .expect("count the user's tokens");
+        assert_eq!(
+            session_tokens, 2,
+            "the retried verification persists one session (access and refresh tokens)"
         );
     }
 }
@@ -3959,17 +4223,18 @@ mod password_reset_link_tests {
 
 #[cfg(test)]
 mod refresh_rotation_tests {
-    use crate::google_ads::test_support::{seed_user, test_state};
+    use crate::google_ads::test_support::{seed_user, some_backend_waits_on_a_lock, test_state};
+    use crate::iam::{lock_user_sessions, revoke_user_session_tokens};
     use actix_web::http::StatusCode;
     use actix_web::{App, test, web};
     use chrono::{DateTime, Utc};
-    use sqlx::PgPool;
+    use sqlx::{PgPool, Postgres, Transaction};
     use uuid::Uuid;
 
-    /// Spin up the real refresh and logout endpoints behind the real biscuit
-    /// auth middleware, over the test database. A macro rather than a function
-    /// because the type of an initialized actix test service is not nameable
-    /// here.
+    /// Spin up the real login, refresh, logout and change-password endpoints,
+    /// behind the real biscuit auth middleware where production has it, over the
+    /// test database. A macro rather than a function because the type of an
+    /// initialized actix test service is not nameable here.
     macro_rules! init_api {
         ($pool:expr, $private_key:expr) => {{
             let state = test_state($pool.clone(), $private_key.clone(), None).await;
@@ -3983,6 +4248,7 @@ mod refresh_rotation_tests {
             test::init_service(
                 App::new().app_data(web::Data::new(state)).service(
                     web::scope("/api/v1/auth")
+                        .service(web::resource("/login").route(web::post().to(super::login)))
                         .service(
                             web::resource("/refresh")
                                 .wrap(biscuit_auth.clone())
@@ -3990,12 +4256,35 @@ mod refresh_rotation_tests {
                         )
                         .service(
                             web::resource("/logout")
-                                .wrap(biscuit_auth)
+                                .wrap(biscuit_auth.clone())
                                 .route(web::post().to(super::logout)),
+                        )
+                        .service(
+                            web::resource("/password")
+                                .wrap(biscuit_auth)
+                                .route(web::post().to(super::change_password)),
                         ),
                 ),
             )
             .await
+        }};
+    }
+
+    /// POST `$body` as JSON to an auth endpoint, with `$token` as bearer when
+    /// one is given, and return the status.
+    macro_rules! post_json {
+        ($app:expr, $path:expr, $token:expr, $body:expr) => {{
+            let token: Option<&str> = $token;
+            let request = token
+                .into_iter()
+                .fold(
+                    test::TestRequest::post().uri($path).set_json($body),
+                    |request, token| {
+                        request.insert_header(("Authorization", format!("Bearer {token}")))
+                    },
+                )
+                .to_request();
+            test::call_service(&$app, request).await.status()
         }};
     }
 
@@ -4139,6 +4428,479 @@ mod refresh_rotation_tests {
             status,
             StatusCode::FORBIDDEN,
             "a rotated refresh token must not survive a logout"
+        );
+    }
+
+    // Ordering of session mints against session revocations. Each test below
+    // holds one side in a transaction of its own, fires the other, waits until
+    // it is queued behind the held side, then commits: the order is the one the
+    // test chose, not whichever the scheduler happened to pick.
+
+    /// The password an account holds before a test changes it, the one it
+    /// changes to, and the one a concurrent reset sets in the meantime.
+    const CURRENT_PASSWORD: &str = "harbour quilt lantern";
+    const NEW_PASSWORD: &str = "copper meadow violin 47";
+    const RESET_PASSWORD: &str = "saffron tundra beacon 12";
+
+    /// How many session tokens of `user` are still usable.
+    async fn live_session_tokens(pool: &PgPool, user: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "
+                SELECT count(*)
+                FROM iam.token
+                WHERE user__id = $1
+                    AND type IN ('user_access', 'refresh')
+                    AND expired_at > statement_timestamp()
+            ",
+        )
+        .bind(user)
+        .fetch_one(pool)
+        .await
+        .expect("count live session tokens")
+    }
+
+    /// Whether the token `token_id` is still usable.
+    async fn is_live(pool: &PgPool, token_id: Uuid) -> bool {
+        sqlx::query_scalar(
+            "SELECT expired_at > statement_timestamp() FROM iam.token WHERE token__id = $1",
+        )
+        .bind(token_id)
+        .fetch_one(pool)
+        .await
+        .expect("read token deadline")
+    }
+
+    /// Write a refresh token row for `session_id` of `user` inside `tx`, as a
+    /// session being minted does, and return its id. The row is all the
+    /// assertions look at, so it carries no real biscuit.
+    async fn write_session_token(
+        tx: &mut Transaction<'_, Postgres>,
+        user: Uuid,
+        session_id: Uuid,
+    ) -> Uuid {
+        let token_id = Uuid::new_v4();
+        sqlx::query(
+            "
+                INSERT INTO iam.token (token__id, type, revocation_id, expired_at, user__id, session_id)
+                VALUES ($1, 'refresh', $2, statement_timestamp() + interval '30 minutes', $3, $4)
+            ",
+        )
+        .bind(token_id)
+        .bind(Uuid::new_v4().as_bytes().to_vec())
+        .bind(user)
+        .bind(session_id)
+        .execute(&mut **tx)
+        .await
+        .expect("write session token");
+        token_id
+    }
+
+    /// Mint a user access token for `session_id` of `user` and persist its
+    /// `iam.token` row, as a login would. Returns the token.
+    async fn issue_access_token(
+        pool: &PgPool,
+        private_key: &biscuit_auth::PrivateKey,
+        user: Uuid,
+        session_id: Uuid,
+    ) -> String {
+        let token_id = Uuid::new_v4();
+        let token = crate::iam::create_user_access_token(
+            private_key,
+            token_id,
+            session_id,
+            user,
+            "e2e@example.com",
+            "E2E",
+            "User",
+            vec![],
+        )
+        .expect("mint user access token");
+
+        sqlx::query(
+            "
+                INSERT INTO iam.token (token__id, type, revocation_id, expired_at, user__id, session_id)
+                VALUES ($1, 'user_access', $2, $3, $4, $5)
+            ",
+        )
+        .bind(token_id)
+        .bind(&token.revocation_id)
+        .bind(token.expired_at)
+        .bind(user)
+        .bind(session_id)
+        .execute(pool)
+        .await
+        .expect("persist user access token");
+
+        token.serialized_biscuit
+    }
+
+    /// A real Argon2 hash of `password`.
+    async fn hash_of(password: &str) -> String {
+        crate::password::hash(crate::password::Checked::already_established(password))
+            .await
+            .expect("hash password")
+            .as_str()
+            .to_owned()
+    }
+
+    /// Give a seeded account a real hash of `password`, so it can log in and
+    /// change its password the way a user does.
+    async fn set_password(pool: &PgPool, user: Uuid, password: &str) {
+        sqlx::query(r#"UPDATE iam."user" SET password = $2 WHERE user__id = $1"#)
+            .bind(user)
+            .bind(hash_of(password).await)
+            .execute(pool)
+            .await
+            .expect("store password");
+    }
+
+    /// A refresh that reaches the session lock while a revocation of the user's
+    /// sessions holds it runs after that revocation, so the token it presents
+    /// can no longer be exchanged, even though the middleware found it usable.
+    #[sqlx::test]
+    async fn a_refresh_ordered_after_a_revocation_is_refused(pool: PgPool) {
+        let private_key = biscuit_auth::KeyPair::new().private();
+        let user = seed_user(&pool).await;
+        let (refresh_token, _) = issue_refresh_token(&pool, &private_key, user).await;
+        let app = init_api!(pool, private_key);
+
+        let mut revocation = pool.begin().await.expect("begin revocation");
+        revoke_user_session_tokens(&mut revocation, &user)
+            .await
+            .expect("revoke the user's sessions");
+
+        let ((status, _), queued) = tokio::join!(
+            async { post_with!(app, "/api/v1/auth/refresh", refresh_token) },
+            async {
+                let queued = some_backend_waits_on_a_lock(&pool).await;
+                revocation.commit().await.expect("commit revocation");
+                queued
+            },
+        );
+
+        assert!(
+            queued,
+            "the refresh must queue behind the revocation in progress"
+        );
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "a refresh ordered after a revocation must be refused"
+        );
+        assert_eq!(
+            live_session_tokens(&pool, user).await,
+            0,
+            "no session token may outlive the revocation"
+        );
+    }
+
+    /// A login checks the password it is given against the hash the account
+    /// holds at that moment, before taking the session lock. If a password
+    /// change holds the lock by the time the login reaches it, the login runs
+    /// after that change, and the password it checked is no longer the
+    /// account's.
+    #[sqlx::test]
+    async fn a_login_ordered_after_a_password_replacement_is_refused(pool: PgPool) {
+        let private_key = biscuit_auth::KeyPair::new().private();
+        let user = seed_user(&pool).await;
+        set_password(&pool, user, CURRENT_PASSWORD).await;
+        let email: String = sqlx::query_scalar("SELECT email FROM iam.user WHERE user__id = $1")
+            .bind(user)
+            .fetch_one(&pool)
+            .await
+            .expect("read the account email");
+        let replacement = hash_of(NEW_PASSWORD).await;
+        let app = init_api!(pool, private_key);
+
+        let mut change = pool.begin().await.expect("begin password change");
+        lock_user_sessions(&mut change, &user)
+            .await
+            .expect("take the session lock");
+        sqlx::query(r#"UPDATE iam."user" SET password = $2 WHERE user__id = $1"#)
+            .bind(user)
+            .bind(&replacement)
+            .execute(&mut *change)
+            .await
+            .expect("replace the password");
+        revoke_user_session_tokens(&mut change, &user)
+            .await
+            .expect("revoke the user's sessions");
+
+        let (status, queued) = tokio::join!(
+            async {
+                post_json!(
+                    app,
+                    "/api/v1/auth/login",
+                    None,
+                    serde_json::json!({ "email": email, "password": CURRENT_PASSWORD })
+                )
+            },
+            async {
+                let queued = some_backend_waits_on_a_lock(&pool).await;
+                change.commit().await.expect("commit password change");
+                queued
+            },
+        );
+
+        assert!(
+            queued,
+            "the login must queue behind the password change in progress"
+        );
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "a login with a password replaced before it could open a session must be refused"
+        );
+        assert_eq!(
+            live_session_tokens(&pool, user).await,
+            0,
+            "no session may be opened with a replaced password"
+        );
+    }
+
+    /// A revocation that reaches the session lock while a session is being
+    /// minted runs after that mint, and expires what the mint wrote: its
+    /// tokens are visible to it, though they did not exist when it started.
+    #[sqlx::test]
+    async fn a_revocation_ordered_after_a_mint_expires_its_tokens(pool: PgPool) {
+        let user = seed_user(&pool).await;
+
+        let mut mint = pool.begin().await.expect("begin mint");
+        lock_user_sessions(&mut mint, &user)
+            .await
+            .expect("take the session lock");
+        let minted = write_session_token(&mut mint, user, Uuid::new_v4()).await;
+
+        let ((), queued) = tokio::join!(
+            async {
+                let mut revocation = pool.begin().await.expect("begin revocation");
+                revoke_user_session_tokens(&mut revocation, &user)
+                    .await
+                    .expect("revoke the user's sessions");
+                revocation.commit().await.expect("commit revocation");
+            },
+            async {
+                let queued = some_backend_waits_on_a_lock(&pool).await;
+                mint.commit().await.expect("commit mint");
+                queued
+            },
+        );
+
+        assert!(
+            queued,
+            "the revocation must queue behind the mint in progress"
+        );
+        assert!(
+            !is_live(&pool, minted).await,
+            "a token minted before the revocation ran must not outlive it"
+        );
+    }
+
+    /// Logging out reaches the session lock while that same session is being
+    /// refreshed: the logout runs after the refresh, and expires the pair it
+    /// minted along with the rest of the session. The user's other sessions are
+    /// left alone.
+    #[sqlx::test]
+    async fn a_logout_ordered_after_a_mint_expires_its_tokens(pool: PgPool) {
+        let private_key = biscuit_auth::KeyPair::new().private();
+        let user = seed_user(&pool).await;
+        let session_id = Uuid::new_v4();
+        let access_token = issue_access_token(&pool, &private_key, user, session_id).await;
+        let mut other_session = pool.begin().await.expect("begin other session");
+        let other_session_token =
+            write_session_token(&mut other_session, user, Uuid::new_v4()).await;
+        other_session.commit().await.expect("commit other session");
+        let app = init_api!(pool, private_key);
+
+        let mut mint = pool.begin().await.expect("begin mint");
+        lock_user_sessions(&mut mint, &user)
+            .await
+            .expect("take the session lock");
+        let minted = write_session_token(&mut mint, user, session_id).await;
+
+        let (status, queued) = tokio::join!(
+            async {
+                let (status, _) = post_with!(app, "/api/v1/auth/logout", access_token);
+                status
+            },
+            async {
+                let queued = some_backend_waits_on_a_lock(&pool).await;
+                mint.commit().await.expect("commit mint");
+                queued
+            },
+        );
+
+        assert!(queued, "the logout must queue behind the mint in progress");
+        assert_eq!(status, StatusCode::NO_CONTENT, "logout");
+        assert!(
+            !is_live(&pool, minted).await,
+            "a token minted for the session before the logout ran must not outlive it"
+        );
+        assert!(
+            is_live(&pool, other_session_token).await,
+            "another session of the user must outlive the logout"
+        );
+        assert_eq!(
+            live_session_tokens(&pool, user).await,
+            1,
+            "nothing of the logged-out session may outlive the logout"
+        );
+    }
+
+    /// A password change reaches the session lock while a session is being
+    /// minted: it runs after the mint, and expires what the mint wrote along
+    /// with every other session of the account.
+    #[sqlx::test]
+    async fn a_password_change_ordered_after_a_mint_expires_its_tokens(pool: PgPool) {
+        let private_key = biscuit_auth::KeyPair::new().private();
+        let user = seed_user(&pool).await;
+        set_password(&pool, user, CURRENT_PASSWORD).await;
+        let access_token = issue_access_token(&pool, &private_key, user, Uuid::new_v4()).await;
+        let app = init_api!(pool, private_key);
+
+        let mut mint = pool.begin().await.expect("begin mint");
+        lock_user_sessions(&mut mint, &user)
+            .await
+            .expect("take the session lock");
+        let minted = write_session_token(&mut mint, user, Uuid::new_v4()).await;
+
+        let (status, queued) = tokio::join!(
+            async {
+                post_json!(
+                    app,
+                    "/api/v1/auth/password",
+                    Some(access_token.as_str()),
+                    serde_json::json!({
+                        "current_password": CURRENT_PASSWORD,
+                        "new_password": NEW_PASSWORD,
+                    })
+                )
+            },
+            async {
+                let queued = some_backend_waits_on_a_lock(&pool).await;
+                mint.commit().await.expect("commit mint");
+                queued
+            },
+        );
+
+        assert!(
+            queued,
+            "the password change must queue behind the mint in progress"
+        );
+        assert_eq!(status, StatusCode::NO_CONTENT, "password change");
+        assert!(
+            !is_live(&pool, minted).await,
+            "a token minted before the password change ran must not outlive it"
+        );
+        assert_eq!(
+            live_session_tokens(&pool, user).await,
+            0,
+            "no session may outlive the password change"
+        );
+    }
+
+    /// A password change checks the current password it is given against the
+    /// hash the account holds at that moment, before taking the session lock. If
+    /// a reset holds the lock by the time the change reaches it, the change runs
+    /// after that reset: the password it checked is no longer the account's, and
+    /// it must not overwrite the one the reset set.
+    #[sqlx::test]
+    async fn a_password_change_ordered_after_a_password_replacement_is_refused(pool: PgPool) {
+        let private_key = biscuit_auth::KeyPair::new().private();
+        let user = seed_user(&pool).await;
+        set_password(&pool, user, CURRENT_PASSWORD).await;
+        let access_token = issue_access_token(&pool, &private_key, user, Uuid::new_v4()).await;
+        let replacement = hash_of(RESET_PASSWORD).await;
+        let app = init_api!(pool, private_key);
+
+        let mut reset = pool.begin().await.expect("begin password reset");
+        lock_user_sessions(&mut reset, &user)
+            .await
+            .expect("take the session lock");
+        sqlx::query(r#"UPDATE iam."user" SET password = $2 WHERE user__id = $1"#)
+            .bind(user)
+            .bind(&replacement)
+            .execute(&mut *reset)
+            .await
+            .expect("replace the password");
+        revoke_user_session_tokens(&mut reset, &user)
+            .await
+            .expect("revoke the user's sessions");
+
+        let (status, queued) = tokio::join!(
+            async {
+                post_json!(
+                    app,
+                    "/api/v1/auth/password",
+                    Some(access_token.as_str()),
+                    serde_json::json!({
+                        "current_password": CURRENT_PASSWORD,
+                        "new_password": NEW_PASSWORD,
+                    })
+                )
+            },
+            async {
+                let queued = some_backend_waits_on_a_lock(&pool).await;
+                reset.commit().await.expect("commit password reset");
+                queued
+            },
+        );
+
+        assert!(
+            queued,
+            "the password change must queue behind the reset in progress"
+        );
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "a password change checked against a password replaced before it could write must be refused"
+        );
+        let stored: String =
+            sqlx::query_scalar(r#"SELECT password FROM iam."user" WHERE user__id = $1"#)
+                .bind(user)
+                .fetch_one(&pool)
+                .await
+                .expect("read the stored password");
+        assert_eq!(
+            stored, replacement,
+            "the password the reset set must not be overwritten"
+        );
+        assert_eq!(
+            live_session_tokens(&pool, user).await,
+            0,
+            "no session may outlive the reset"
+        );
+    }
+
+    /// Two tabs refreshing with the same token at once: the session lock runs
+    /// the two exchanges one after the other, and both succeed within the reuse
+    /// window instead of one of them failing on a lock conflict.
+    #[sqlx::test]
+    async fn two_concurrent_refreshes_of_one_token_both_succeed(pool: PgPool) {
+        let private_key = biscuit_auth::KeyPair::new().private();
+        let user = seed_user(&pool).await;
+        let (refresh_token, _) = issue_refresh_token(&pool, &private_key, user).await;
+        let app = init_api!(pool, private_key);
+
+        let ((left, _), (right, _)) = tokio::join!(
+            async { post_with!(app, "/api/v1/auth/refresh", refresh_token) },
+            async { post_with!(app, "/api/v1/auth/refresh", refresh_token) },
+        );
+
+        assert_eq!(
+            left,
+            StatusCode::CREATED,
+            "first of two concurrent refreshes"
+        );
+        assert_eq!(
+            right,
+            StatusCode::CREATED,
+            "second of two concurrent refreshes"
+        );
+        assert_eq!(
+            live_session_tokens(&pool, user).await,
+            5,
+            "both refreshes must have minted a pair, and the token they spent stays within its window"
         );
     }
 }
