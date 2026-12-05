@@ -122,7 +122,7 @@ public ResponseEntity<Void> webhook(
     @RequestBody String rawBody,
     @RequestHeader HttpHeaders headers) {
 
-  List<Map.Entry<String, String>> delivered = headers.entrySet().stream()
+  List<Map.Entry<String, String>> delivered = headers.headerSet().stream()
       .map(header -> Map.entry(header.getKey(), String.join(",", header.getValue())))
       .toList();
 
