@@ -21,8 +21,7 @@ var t = locals.t;
     <div class="blur-circle blur-circle--green w-80 h-80 top-1/2 -right-40"></div>
 
     <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <span class="section__eyebrow"><%= t.hero.eyebrow %></span>
-        <h1 class="mt-4 text-display-xl text-white">
+        <h1 class="text-display-xl text-white">
             <%= t.hero.titleLine1 %>
             <span class="block text-gradient-green"><%= t.hero.titleLine2 %></span>
         </h1>
@@ -77,16 +76,16 @@ var t = locals.t;
 
 <!-- Project comparison: one row per open-source webhook server, so a reader
      (or an answer engine) gets license, stack, self-hosting, portal and managed
-     offer in one table. Every competitor fact is sourced in comparisonSources,
-     rendered by _comparison-methodology.ejs further down. Rendered only when the
+     offer in one table, plus whether the OSI approves the license. Every
+     competitor fact is sourced in comparisonSources, rendered by
+     _comparison-methodology.ejs further down. Rendered only when the
      locale supplies `t.projects`. -->
 <% if (t.projects) { %>
 <section class="section relative overflow-hidden">
     <div class="absolute inset-0 grid-pattern opacity-20"></div>
     <div class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12 animate-on-scroll">
-            <span class="section__eyebrow"><%= t.projects.eyebrow %></span>
-            <h2 class="mt-4 text-display font-bold text-white"><%= t.projects.h2 %></h2>
+            <h2 class="text-display font-bold text-white"><%= t.projects.h2 %></h2>
             <p class="mt-4 text-gray-400 max-w-3xl mx-auto"><%= t.projects.intro %></p>
         </div>
 
@@ -94,7 +93,7 @@ var t = locals.t;
             <table class="w-full text-left border-collapse">
                 <thead>
                     <tr class="border-b border-white/10">
-                        <% ['project', 'license', 'stack', 'selfHost', 'portal', 'managed'].forEach(function (k) { %>
+                        <% ['project', 'license', 'osi', 'stack', 'selfHost', 'portal', 'managed'].forEach(function (k) { %>
                         <th scope="col" class="py-4 px-4 text-sm font-semibold text-gray-400 uppercase tracking-wider"><%= t.projects.columns[k] %></th>
                         <% }); %>
                     </tr>
@@ -104,6 +103,7 @@ var t = locals.t;
                     <tr class="hover:bg-white/5 transition-colors">
                         <th scope="row" class="py-4 px-4 font-semibold <%= i === 0 ? 'text-green-400' : 'text-white' %>"><%= r.project %></th>
                         <td class="py-4 px-4 text-gray-400"><%= r.license %></td>
+                        <td class="py-4 px-4 text-gray-400"><%= r.osi %></td>
                         <td class="py-4 px-4 text-gray-400"><%= r.stack %></td>
                         <td class="py-4 px-4 text-gray-400"><%= r.selfHost %></td>
                         <td class="py-4 px-4 text-gray-400"><%= r.portal %></td>
@@ -124,8 +124,7 @@ var t = locals.t;
 
     <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12 animate-on-scroll">
-            <span class="section__eyebrow"><%= t.whyOss.eyebrow %></span>
-            <h2 class="mt-4 text-display font-bold text-white"><%= t.whyOss.h2 %></h2>
+            <h2 class="text-display font-bold text-white"><%= t.whyOss.h2 %></h2>
         </div>
 
         <div class="grid md:grid-cols-2 gap-8 stagger-children">
@@ -167,8 +166,7 @@ var t = locals.t;
     <div class="absolute inset-0 grid-pattern opacity-20"></div>
     <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12 animate-on-scroll">
-            <span class="section__eyebrow"><%= t.comparison.eyebrow %></span>
-            <h2 class="mt-4 text-display font-bold text-white"><%= t.comparison.h2 %></h2>
+            <h2 class="text-display font-bold text-white"><%= t.comparison.h2 %></h2>
         </div>
 
         <div class="animate-on-scroll overflow-x-auto">
@@ -205,8 +203,7 @@ var t = locals.t;
 
     <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12 animate-on-scroll">
-            <span class="section__eyebrow"><%= t.differentiators.eyebrow %></span>
-            <h2 class="mt-4 text-display font-bold text-white"><%= t.differentiators.h2 %></h2>
+            <h2 class="text-display font-bold text-white"><%= t.differentiators.h2 %></h2>
         </div>
 
         <div class="grid md:grid-cols-3 gap-6 stagger-children">
@@ -242,8 +239,7 @@ var t = locals.t;
     <div class="absolute inset-0 grid-pattern opacity-20"></div>
     <div class="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12 animate-on-scroll">
-            <span class="section__eyebrow"><%= t.faq.eyebrow %></span>
-            <h2 class="mt-4 text-display font-bold text-white"><%= t.faq.h2 %></h2>
+            <h2 class="text-display font-bold text-white"><%= t.faq.h2 %></h2>
         </div>
 
         <div class="space-y-6 stagger-children">
