@@ -48,16 +48,22 @@ website.build:
     - cd website/
     - (cd scripts/build-i18n && cargo test --release)
     - (cd scripts/i18n-gate && cargo test --release)
-    - npm ci
+    # npm drops an optional dependency whose download fails and still exits 0. The native binaries
+    # `sharp` loads are optional dependencies, so one bad transfer only shows up later, as a
+    # build that cannot load libvips. With npm's tarball cache in the runner cache,
+    # a package already there is not downloaded again; a branch's first run, or a lost cache, still
+    # downloads. npm checks each cached tarball against the lockfile integrity and fetches it again
+    # on a mismatch.
+    - npm ci --cache "$CI_PROJECT_DIR/.npm" --prefer-offline
     - npm run build
     - npm run check:i18n
+  # `node_modules` is not cached: `npm ci` deletes it before installing.
   cache:
     key: ${CI_COMMIT_REF_SLUG}-website
     paths:
-      - .npm
+      - .npm/
       - .cargo/
       - .rustup/
-      - website/node_modules/
       - website/.parcel-cache/
       - website/scripts/build-i18n/target/
       - website/scripts/i18n-gate/target/
