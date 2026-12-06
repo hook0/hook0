@@ -3057,7 +3057,7 @@ dependencies = [
 
 [[package]]
 name = "hook0-api"
-version = "3.1.0"
+version = "3.1.1"
 dependencies = [
  "actix-cors",
  "actix-files",
