@@ -62,7 +62,7 @@ own build.
 
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
-| `BISCUIT_PRIVATE_KEY` | Biscuit's private key, used for authentication | - |  |
+| `BISCUIT_PRIVATE_KEY` 🔒 | Biscuit's private key, used for authentication | - |  |
 | `DEBUG_AUTHORIZER` | If true, a trace log message containing authorizer context is emitted on each request; default is false because this feature implies a small overhead and might expose PII in logs | `false` |  |
 | `DISABLE_REGISTRATION` | Set to true to disable registration endpoint | - |  |
 | `MASTER_API_KEY` 🔒 | A global admin API key that have almost all rights. Better left undefined, USE AT YOUR OWN RISKS! | - |  |
@@ -88,7 +88,7 @@ own build.
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
 | `APP_URL` | Frontend application URL (used for building links in emails and pagination) | - | ✓ |
-| `CLOUDFLARE_TURNSTILE_SECRET_KEY` | Cloudflare Turnstile secret key (enables Turnstile for user registration) | - |  |
+| `CLOUDFLARE_TURNSTILE_SECRET_KEY` 🔒 | Cloudflare Turnstile secret key (enables Turnstile for user registration) | - |  |
 | `CLOUDFLARE_TURNSTILE_SITE_KEY` | Cloudflare Turnstile site key (enables Turnstile for user registration) | - |  |
 | `DISABLE_SERVING_WEBAPP` | Set to true to disable serving the web app and only serve the API | - |  |
 | `EMAIL_LOGO_URL` | URL of the Hook0 logo (must be a publicly fetchable transparent PNG; do NOT use app.hook0.com — that path serves a Git LFS pointer instead of the image). The default points to the banner-transparent variant which renders cleanly on any background | `https://www.hook0.com/mediakit/logo/512x512-banner-transparent.png` |  |
@@ -210,7 +210,7 @@ own build.
 |----------|-------------|---------|----------|
 | `HOOK0_CLIENT_API_URL` | Base API URL of a Hook0 instance that will receive events from this Hook0 instance | - |  |
 | `HOOK0_CLIENT_APPLICATION_ID` | UUID of a Hook0 application that will receive events from this Hook0 instance | - |  |
-| `HOOK0_CLIENT_TOKEN` | Authentication token valid for a Hook0 application that will receive events from this Hook0 instance | - |  |
+| `HOOK0_CLIENT_TOKEN` 🔒 | Authentication token valid for a Hook0 application that will receive events from this Hook0 instance | - |  |
 | `HOOK0_CLIENT_UPSERTS_RETRIES` | Number of allowed retries when upserting event types to the linked Hook0 application fails | `10` |  |
 
 ### Object Storage
@@ -246,15 +246,15 @@ own build.
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
 | `GOOGLE_ADS_CUSTOMER_ID` | Customer ID (e.g. 629-941-8464) | - |  |
-| `GOOGLE_ADS_DEVELOPER_TOKEN` | Developer token (enables server-side conversion upload). All Google Ads fields must be provided together; if any is missing, the conversion upload is silently disabled (build_google_ads_client emits a warn log when partially configured) | - |  |
+| `GOOGLE_ADS_DEVELOPER_TOKEN` 🔒 | Developer token (enables server-side conversion upload). All Google Ads fields must be provided together; if any is missing, the conversion upload is silently disabled (build_google_ads_client emits a warn log when partially configured) | - |  |
 | `GOOGLE_ADS_FIRST_EVENT_CONVERSION_ACTION_ID` | Numeric ID of the FIRST-EVENT conversion action (optional). When unset, first-event conversion tracking (and its background job) is disabled; signup is unaffected | - |  |
 | `GOOGLE_ADS_FIRST_EVENT_CONVERSION_PERIOD_IN_S` | Duration (in second) between first-event conversion upload passes; set to 0 to disable the task. Only runs when a first-event conversion action is configured | `300` |  |
 | `GOOGLE_ADS_FIRST_WEBHOOK_DELIVERED_CONVERSION_ACTION_ID` | Numeric ID of the FIRST-WEBHOOK-DELIVERED conversion action (optional, north-star activation signal). When unset, first-webhook- delivered conversion tracking (and its background job) is disabled; the other conversions are unaffected | - |  |
 | `GOOGLE_ADS_FIRST_WEBHOOK_DELIVERED_CONVERSION_PERIOD_IN_S` | Duration (in second) between first-webhook-delivered conversion upload passes; set to 0 to disable the task. Only runs when a first-webhook-delivered conversion action is configured | `300` |  |
 | `GOOGLE_ADS_LOGIN_CUSTOMER_ID` | MCC login customer ID (optional) | - |  |
 | `GOOGLE_ADS_OAUTH_CLIENT_ID` | OAuth client ID (Desktop App credentials) | - |  |
-| `GOOGLE_ADS_OAUTH_CLIENT_SECRET` | OAuth client secret | - |  |
-| `GOOGLE_ADS_OAUTH_REFRESH_TOKEN` | OAuth refresh token | - |  |
+| `GOOGLE_ADS_OAUTH_CLIENT_SECRET` 🔒 | OAuth client secret | - |  |
+| `GOOGLE_ADS_OAUTH_REFRESH_TOKEN` 🔒 | OAuth refresh token | - |  |
 | `GOOGLE_ADS_SIGNUP_CONVERSION_ACTION_ID` | Numeric ID of the signup conversion action (e.g. 7576442588) | - |  |
 | `SIGNUP_ATTRIBUTION_CLEANUP_PERIOD_IN_S` | Duration (in second) between periodic passes that delete signup-attribution rows (gclids) older than SIGNUP_ATTRIBUTION_RETENTION_IN_DAYS; set to 0 to disable the task. This enforces the retention maximum on a timer, independent of registration traffic (registrations also prune lazily). Runs regardless of Google Ads / Matomo configuration | `3600` |  |
 | `SIGNUP_ATTRIBUTION_RETENTION_IN_DAYS` | Days a signup-attribution row (its gclid) is retained before the lazy purge deletes it — the safety net for rows whose conversions never complete. Defaults to 30 to match the click-through attribution window configured on the server-side conversion actions (30 days): past that window Google rejects the upload, so retaining the gclid longer would serve no purpose (data-minimisation, art. 5.1.e GDPR). Must not exceed the Google Ads conversion attribution window. Bounded to [1, 3650] days | `30` |  |
@@ -271,7 +271,7 @@ own build.
 |----------|-------------|---------|----------|
 | `MATOMO_ACTIVATION_PERIOD_IN_S` | Duration (in second) between server-side activation-event scan passes; set to 0 to disable the task. Only runs when Matomo tracking is fully configured (URL + site id + token_auth) | `300` |  |
 | `MATOMO_ACTIVATION_SCAN_LIMIT` | Maximum number of organizations claimed per activation scan pass (bounds the work per pass). Bounded to [1, 10000] | `500` |  |
-| `MATOMO_TOKEN_AUTH` | Server-side Tracking API token_auth secret. Enables the server-side product-activation event (category=activation, action=first-webhook-delivered) emitted once per organization on its first successful webhook delivery. Dark by default: the event is emitted only when MATOMO_URL, MATOMO_SITE_ID and this token are all set | - |  |
+| `MATOMO_TOKEN_AUTH` 🔒 | Server-side Tracking API token_auth secret. Enables the server-side product-activation event (category=activation, action=first-webhook-delivered) emitted once per organization on its first successful webhook delivery. Dark by default: the event is emitted only when MATOMO_URL, MATOMO_SITE_ID and this token are all set | - |  |
 
 ## Output Worker
 
@@ -315,7 +315,7 @@ The output-worker is a separate binary with its own configuration. Run `hook0-ou
 | `MAX_RETRY_WINDOW` | Maximum time window for delivery retries before giving up (the effective number of retries is limited by `MAX_RETRIES`, `MAX_RETRY_WINDOW` and the retry policy) | `8d` |  |
 | `RETRY_JITTER_RATIO` | Ratio of a retry's base delay used as the width of the random jitter window added on top of it, bounded by an internal minimum and by `RETRY_JITTER_MAX_SPREAD` (set to 0 to disable jitter and get strictly deterministic retry delays) | `0.1` |  |
 | `RETRY_JITTER_MAX_SPREAD` | Maximum width of the random jitter window added on top of a retry's base delay; takes precedence over the internal minimum (set to "0s" to disable jitter) | `15m` |  |
-| `MONITORING_HEARTBEAT_URL` | Heartbeat URL that should be called regularly | - |  |
+| `MONITORING_HEARTBEAT_URL` 🔒 | Heartbeat URL that should be called regularly | - |  |
 | `MONITORING_HEARTBEAT_MIN_PERIOD_IN_S` | Minimal duration (in second) to wait between sending two heartbeats | `60` |  |
 | `DISABLE_TARGET_IP_CHECK` | If set to false (default), webhooks that target IPs that are not globally reachable (like "127.0.0.1" for example) will fail | `false` |  |
 | `CONNECT_TIMEOUT` | Timeout for establishing a connection to the target (if exceeded, request attempt will fail) | `5s` |  |
@@ -343,7 +343,7 @@ The output-worker is a separate binary with its own configuration. Run `hook0-ou
 
 ## Notes
 
-- 🔒 indicates sensitive values (hidden in logs)
+- 🔒 indicates sensitive values (their value is not printed by `--help`)
 - Boolean values: `true`, `false` (case-insensitive)
 - Durations: Use humantime format (`1h`, `30m`, `7d`) where supported, otherwise seconds
 - Lists: Comma-separated

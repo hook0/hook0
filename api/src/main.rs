@@ -278,7 +278,7 @@ struct Config {
     keycloak_oidc_public_key: String,
 
     /// [Auth] Biscuit's private key, used for authentication
-    #[clap(long, env, value_parser = parse_biscuit_private_key)]
+    #[clap(long, env, hide_env_values = true, value_parser = parse_biscuit_private_key)]
     biscuit_private_key: Option<PrivateKey>,
 
     /// [Database] Disable automatic database migration
@@ -390,7 +390,7 @@ struct Config {
     hook0_client_application_id: Option<Uuid>,
 
     /// [Hook0 Client] Authentication token valid for a Hook0 application that will receive events from this Hook0 instance
-    #[clap(long, env, group = "client")]
+    #[clap(long, env, hide_env_values = true, group = "client")]
     hook0_client_token: Option<String>,
 
     /// [Hook0 Client] Number of allowed retries when upserting event types to the linked Hook0 application fails
@@ -632,7 +632,7 @@ struct Config {
     /// action=first-webhook-delivered) emitted once per organization on its
     /// first successful webhook delivery. Dark by default: the event is emitted
     /// only when MATOMO_URL, MATOMO_SITE_ID and this token are all set.
-    #[clap(long, env)]
+    #[clap(long, env, hide_env_values = true)]
     matomo_token_auth: Option<String>,
 
     /// [Matomo] Duration (in second) between server-side activation-event scan
@@ -667,14 +667,14 @@ struct Config {
     cloudflare_turnstile_site_key: Option<String>,
 
     /// [Frontend] Cloudflare Turnstile secret key (enables Turnstile for user registration)
-    #[clap(long, env, group = "cloudflare_turnstile")]
+    #[clap(long, env, hide_env_values = true, group = "cloudflare_turnstile")]
     cloudflare_turnstile_secret_key: Option<String>,
 
     /// [Google Ads] Developer token (enables server-side conversion upload).
     /// All Google Ads fields must be provided together; if any is missing,
     /// the conversion upload is silently disabled (build_google_ads_client
     /// emits a warn log when partially configured).
-    #[clap(long, env)]
+    #[clap(long, env, hide_env_values = true)]
     google_ads_developer_token: Option<String>,
 
     /// [Google Ads] Customer ID (e.g. 629-941-8464)
@@ -719,11 +719,11 @@ struct Config {
     google_ads_oauth_client_id: Option<String>,
 
     /// [Google Ads] OAuth client secret
-    #[clap(long, env)]
+    #[clap(long, env, hide_env_values = true)]
     google_ads_oauth_client_secret: Option<String>,
 
     /// [Google Ads] OAuth refresh token
-    #[clap(long, env)]
+    #[clap(long, env, hide_env_values = true)]
     google_ads_oauth_refresh_token: Option<String>,
 
     /// [Google Ads] Days a signup-attribution row (its gclid) is retained before

@@ -166,7 +166,7 @@ The output-worker is a separate binary with its own configuration. Run \`hook0-o
 | \`MAX_RETRY_WINDOW\` | Maximum time window for delivery retries before giving up (the effective number of retries is limited by \`MAX_RETRIES\`, \`MAX_RETRY_WINDOW\` and the retry policy) | \`8d\` |  |
 | \`RETRY_JITTER_RATIO\` | Ratio of a retry's base delay used as the width of the random jitter window added on top of it, bounded by an internal minimum and by \`RETRY_JITTER_MAX_SPREAD\` (set to 0 to disable jitter and get strictly deterministic retry delays) | \`0.1\` |  |
 | \`RETRY_JITTER_MAX_SPREAD\` | Maximum width of the random jitter window added on top of a retry's base delay; takes precedence over the internal minimum (set to "0s" to disable jitter) | \`15m\` |  |
-| \`MONITORING_HEARTBEAT_URL\` | Heartbeat URL that should be called regularly | - |  |
+| \`MONITORING_HEARTBEAT_URL\` 🔒 | Heartbeat URL that should be called regularly | - |  |
 | \`MONITORING_HEARTBEAT_MIN_PERIOD_IN_S\` | Minimal duration (in second) to wait between sending two heartbeats | \`60\` |  |
 | \`DISABLE_TARGET_IP_CHECK\` | If set to false (default), webhooks that target IPs that are not globally reachable (like "127.0.0.1" for example) will fail | \`false\` |  |
 | \`CONNECT_TIMEOUT\` | Timeout for establishing a connection to the target (if exceeded, request attempt will fail) | \`5s\` |  |
@@ -196,7 +196,7 @@ The output-worker is a separate binary with its own configuration. Run \`hook0-o
 
   md += `## Notes
 
-- 🔒 indicates sensitive values (hidden in logs)
+- 🔒 indicates sensitive values (their value is not printed by \`--help\`)
 - Boolean values: \`true\`, \`false\` (case-insensitive)
 - Durations: Use humantime format (\`1h\`, \`30m\`, \`7d\`) where supported, otherwise seconds
 - Lists: Comma-separated

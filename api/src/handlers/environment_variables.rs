@@ -71,7 +71,74 @@ pub async fn get() -> Result<Json<Vec<EnvVarMetadata>>, Hook0Problem> {
 
 #[cfg(test)]
 mod tests {
+    use clap::CommandFactory;
+
     use super::ENV_VAR_METADATA;
+
+    /// A variable whose name ends like this holds a credential: `--help` must not print its value
+    /// back, so it has to be declared with `hide_env_values` (published here as `sensitive`).
+    const SECRET_SUFFIXES: [&str; 8] = [
+        "_TOKEN",
+        "_TOKEN_AUTH",
+        "_SECRET",
+        "_SECRET_KEY",
+        "_PRIVATE_KEY",
+        "_API_KEY",
+        "_PASSWORD",
+        "_AUTHORIZATION",
+    ];
+
+    /// Secrets whose name the suffixes above cannot recognize.
+    const SECRETS_NAMED_OTHERWISE: [&str; 3] =
+        ["DATABASE_URL", "SMTP_CONNECTION_URL", "HEALTH_CHECK_KEY"];
+
+    #[test]
+    fn secret_variables_hide_their_values_from_help() {
+        let cmd = crate::Config::command();
+        // A flag holds no value, so `DISABLE_API_RATE_LIMITING_TOKEN` is not a token.
+        let variables: Vec<(String, bool)> = cmd
+            .get_arguments()
+            .filter(|arg| arg.get_action().takes_values())
+            .filter_map(|arg| {
+                arg.get_env().map(|env| {
+                    (
+                        env.to_string_lossy().into_owned(),
+                        arg.is_hide_env_values_set(),
+                    )
+                })
+            })
+            .collect();
+
+        let unknown: Vec<&str> = SECRETS_NAMED_OTHERWISE
+            .into_iter()
+            .filter(|name| !variables.iter().any(|(env, _)| env == name))
+            .collect();
+        assert!(
+            unknown.is_empty(),
+            "SECRETS_NAMED_OTHERWISE names variables the API no longer reads, update the list: {unknown:?}",
+        );
+
+        let matches_suffix = |env: &str| SECRET_SUFFIXES.iter().any(|s| env.ends_with(s));
+        assert!(
+            matches_suffix("BISCUIT_PRIVATE_KEY")
+                && variables
+                    .iter()
+                    .any(|(env, _)| env == "BISCUIT_PRIVATE_KEY"),
+            "the suffix rule must select BISCUIT_PRIVATE_KEY, otherwise this test checks nothing",
+        );
+
+        let exposed: Vec<&str> = variables
+            .iter()
+            .filter(|(env, hidden)| {
+                !hidden && (matches_suffix(env) || SECRETS_NAMED_OTHERWISE.contains(&env.as_str()))
+            })
+            .map(|(env, _)| env.as_str())
+            .collect();
+        assert!(
+            exposed.is_empty(),
+            "these variables hold secrets but `--help` prints their value; add `hide_env_values = true` to them: {exposed:?}",
+        );
+    }
 
     #[test]
     fn bracketed_help_groups_on_first_bracket() {
