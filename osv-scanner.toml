@@ -196,6 +196,31 @@ Verified 2026-12-03 against the advisory text and the lockfiles.
 """
 
 [[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = "2026-12-31T00:00:00Z"
+reason = """
+glob <= 14.0.5 (fixed in 14.0.6, no fix on the 13, 10 or 7 lines): an absolute `ignore` pattern is
+built by splicing the resolved root/cwd into a glob string and reparsing it without escaping braces,
+so a root or cwd path containing `{...}` is brace-expanded and the ignore rule silently stops
+matching. Only a caller that lets external input choose the root/cwd and relies on `ignore` is exposed.
+
+Three copies are left, all in frontend/package-lock.json, and each parent is on its latest release:
+- 13.0.7 under @jest/reporters, jest-config and jest-runtime 30.5.2, which require ^13.0.6.
+- 10.5.0 under test-exclude 7.0.2, from babel-plugin-istanbul 8.0.0, which requires ^7.0.1;
+  test-exclude 8.0.0 only moves to glob ^13.0.6, still affected.
+- 7.2.3 under rimraf 3.0.2 <- flat-cache 3.2.0 <- file-entry-cache 6.0.1 <- eslint 8.57.1; it
+  leaves with the ESLint 9 flat-config migration the minimatch entries below also wait on.
+An npm override to glob 14 is not viable: rimraf 3 calls glob 7's callback API, gone since glob 9.
+
+All three run only as test, coverage and lint tooling on the repository checkout, with roots and
+ignore lists set by the repository's own configuration, and none ships in the built frontend.
+documentation/ declares glob directly and is on 14.0.7. Drop this entry once jest and
+babel-plugin-istanbul accept glob 14.0.6+ and the frontend has moved to ESLint 9.
+
+Verified 2026-12-06 against the advisory text and the lockfiles.
+"""
+
+[[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = "2026-12-31T00:00:00Z"
 reason = """
@@ -226,6 +251,28 @@ flat-config migration. website/package-lock.json has 10.2.6 under nodemon 3.1.14
 test-exclude and nodemon allow minimatch 11 and the frontend lint toolchain has moved.
 
 Verified 2026-12-03 against the advisory text and the lockfiles.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-mp7h-j8pr-w35w"
+ignoreUntil = "2026-12-31T00:00:00Z"
+reason = """
+False positive. vue-i18n prototype pollution through attacker-chosen locale names (`__proto__`,
+`constructor`) passed to the message/datetime/number-format setters and mergers, or as useI18n
+global options. The fix for 9.x-11.x is 11.4.14, and frontend/package-lock.json has 11.4.25, with
+frontend/package.json requiring ^11.4.14 so the lockfile cannot fall back below the fix.
+
+It is reported because the OSV record's range for the unpatched 7.x/8.x line has only
+`introduced: 7.0.0`, no `fixed` or `last_affected` event; its `< 9.0.0` bound sits in
+database_specific, which the scanner does not read, so every release from 7.0.0 on matches and the
+scanner names the 12.0.0-alpha.5 fix of another range.
+
+The vulnerable path is not used anyway: frontend/src/plugins/i18n.ts creates a single static `en`
+locale, nothing calls set/merge LocaleMessage, DateTimeFormat or NumberFormat, and every useI18n()
+call takes no options. Drop this entry once the record bounds that range; the scanner then lists
+it as an unused ignore.
+
+Verified 2026-12-06 against the advisory's OSV record and the lockfile.
 """
 
 [[IgnoredVulns]]

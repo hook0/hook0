@@ -57,7 +57,7 @@
     "vue": "^3.5.26",
     "vue-codemirror": "^6.1.1",
     "vue-echarts": "^8.0.1",
-    "vue-i18n": "^11.2.8",
+    "vue-i18n": "^11.4.14",
     "vue-matomo": "^4.2.0",
     "vue-router": "^4.6.4",
     "vue-sonner": "^2.0.9",
