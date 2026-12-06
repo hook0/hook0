@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    UPDATE iam.token\n                    SET expired_at = LEAST(expired_at, statement_timestamp() + make_interval(secs => $3))\n                    WHERE token__id = $1\n                        AND user__id = $2\n                        AND type = 'refresh'\n                        AND expired_at > statement_timestamp()\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea91703b410c834ca1d578f3713c7cddef0b5870d88b94d4009652b955a7e802"
+}

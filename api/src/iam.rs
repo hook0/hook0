@@ -5,7 +5,7 @@ use biscuit_auth::{AuthorizerLimits, Biscuit, KeyPair, PrivateKey};
 use chrono::{DateTime, Utc};
 use paperclip::v2::schema::TypedData;
 use serde::Serialize;
-use sqlx::{PgPool, query, query_scalar};
+use sqlx::{PgPool, Postgres, Transaction, query, query_scalar};
 
 use crate::problems::Hook0Problem;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -61,9 +61,118 @@ pub async fn get_owner_organization(db: &PgPool, application_id: &Uuid) -> Optio
         .unwrap_or(None)
 }
 
+/// Take the lock that orders every change to a user's set of session tokens
+/// (`user_access` + `refresh`).
+///
+/// Every transaction that mints session tokens for a user or revokes them calls
+/// this first, then re-checks under the lock whatever it checked before taking
+/// it. Two such transactions for the same user therefore run one after the
+/// other, and the second one sees what the first committed:
+/// - a revocation that waited for a mint also expires the tokens that mint wrote;
+/// - a mint that waited for a revocation re-checks the credential it was about
+///   to honor, and refuses if the revocation spent or replaced it; whatever it
+///   does mint carries the roles the revocation left.
+///
+/// The lock is `FOR NO KEY UPDATE` on the user's row:
+/// - it conflicts with itself and with a plain `UPDATE` of that row, so a
+///   password write is ordered against mints as soon as it touches the row;
+/// - it does not conflict with the `FOR KEY SHARE` lock that foreign key checks
+///   take, so inserts referencing the user (its tokens included) are not blocked;
+/// - it is the lock a mint's own `UPDATE … SET last_login` takes later anyway,
+///   so a mint never has to upgrade it, which could deadlock two mints of the
+///   same user.
+///
+/// Rules for callers:
+/// - Run it as its own statement, before reading or writing tokens. Under READ
+///   COMMITTED every statement takes a fresh snapshot, so the statements after
+///   this one see everything committed while it waited. Folding the lock into
+///   the statement that writes the tokens (a CTE, for instance) would keep the
+///   snapshot taken before the wait, and miss what was committed during it.
+/// - Lock the user row before any membership or token row of that user.
+///   Deleting a user locks its row first, then its memberships and tokens
+///   through `ON DELETE CASCADE` (see `unverified_users_cleanup`): a transaction
+///   that locked one of those first and then waited for the user row would close
+///   a cycle with it. Callers acting on a membership take this lock through
+///   [`lock_member_sessions`], before touching the membership.
+/// - Never hold it across password hashing: verify first, then compare the
+///   stored hash under the lock.
+///
+/// The wait is bounded by [`crate::quotas::LOCK_TIMEOUT`]. Past it the statement
+/// fails with `55P03`, which answers a retryable `503`. That holds only while
+/// `DB_STATEMENT_TIMEOUT` is unset or longer than `LOCK_TIMEOUT`, which `main`
+/// warns about at startup: otherwise the statement timeout fires first and
+/// cancels the wait with `57014`, which answers a `500`.
+///
+/// A user that does not exist has no row to lock and no tokens to protect: the
+/// call then simply locks nothing.
+pub async fn lock_user_sessions(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: &Uuid,
+) -> Result<(), sqlx::Error> {
+    crate::quotas::Quotas::set_lock_timeout(tx).await?;
+
+    query_scalar!(
+        r#"
+            SELECT user__id
+            FROM iam."user"
+            WHERE user__id = $1
+            FOR NO KEY UPDATE
+        "#,
+        user_id,
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+
+    Ok(())
+}
+
+/// Take [`lock_user_sessions`] for a user acting on one of their memberships,
+/// before that membership is touched. Returns whether the user is a member of
+/// `organization_id`: the lock is taken only then.
+///
+/// Gating on membership keeps naming an arbitrary user id from locking that
+/// account: the caller is authorized on `organization_id`, not on the user, so
+/// it may only make the sessions of that organization's members wait.
+///
+/// Only the user row is locked; the membership is read, not locked, and may still
+/// change before the caller writes it. The caller's own `UPDATE` or `DELETE` of
+/// the membership, and the row count it reports, stays the authoritative
+/// membership check.
+pub async fn lock_member_sessions(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: &Uuid,
+    organization_id: &Uuid,
+) -> Result<bool, sqlx::Error> {
+    crate::quotas::Quotas::set_lock_timeout(tx).await?;
+
+    let locked = query_scalar!(
+        r#"
+            SELECT user__id
+            FROM iam."user"
+            WHERE user__id = $1
+                AND EXISTS (
+                    SELECT 1
+                    FROM iam.user__organization
+                    WHERE user__id = $1
+                        AND organization__id = $2
+                )
+            FOR NO KEY UPDATE
+        "#,
+        user_id,
+        organization_id,
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+
+    Ok(locked.is_some())
+}
+
 /// Expire every in-flight *session* token (`user_access` + `refresh`) held by a
 /// user, so the next request re-derives their authorization from the database
 /// instead of a stale, already-signed token.
+///
+/// Used whenever all of a user's sessions must end: their password is changed
+/// or reset, or one of their memberships is removed or changes role.
 ///
 /// Service tokens (`service_access`) are deliberately left untouched: they are
 /// organization-scoped API credentials, independent of any member's role, and a
@@ -90,13 +199,15 @@ pub async fn get_owner_organization(db: &PgPool, application_id: &Uuid) -> Optio
 /// Caller note: run this in the same transaction as the role mutation so the two
 /// commit together — a committed demotion whose token revocation was rolled back
 /// would leave the very window this closes.
-pub async fn revoke_user_session_tokens<'e, E>(
-    executor: E,
+///
+/// Takes [`lock_user_sessions`] first, so tokens a concurrent mint is writing
+/// are expired too rather than left behind.
+pub async fn revoke_user_session_tokens(
+    tx: &mut Transaction<'_, Postgres>,
     user_id: &Uuid,
-) -> Result<(), sqlx::Error>
-where
-    E: sqlx::PgExecutor<'e>,
-{
+) -> Result<(), sqlx::Error> {
+    lock_user_sessions(tx, user_id).await?;
+
     query!(
         "
             UPDATE iam.token
@@ -107,7 +218,36 @@ where
         ",
         user_id,
     )
-    .execute(executor)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Expire the session tokens of one session of a user: what logging out does.
+/// The user's other sessions are left alone.
+///
+/// Takes [`lock_user_sessions`] first, so tokens a concurrent refresh of that
+/// session is writing are expired too rather than left behind.
+pub async fn revoke_session_tokens(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: &Uuid,
+    session_id: &Uuid,
+) -> Result<(), sqlx::Error> {
+    lock_user_sessions(tx, user_id).await?;
+
+    query!(
+        "
+            UPDATE iam.token
+            SET expired_at = statement_timestamp()
+            WHERE user__id = $1
+                AND session_id = $2
+                AND type IN ('user_access', 'refresh')
+                AND expired_at > statement_timestamp()
+        ",
+        user_id,
+        session_id,
+    )
+    .execute(&mut **tx)
     .await?;
     Ok(())
 }

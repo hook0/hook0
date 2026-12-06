@@ -276,7 +276,7 @@ impl From<sqlx::Error> for Hook0Problem {
                     // constraint table below, which would otherwise log transient contention as
                     // if it were a bug and answer 500 instead of a retryable 503.
                     Some("55P03") => {
-                        warn!("Database lock timeout (likely quota-enforcement contention): {ex}");
+                        warn!("Database lock timeout (row lock contention): {ex}");
                         Hook0Problem::ServiceUnavailable
                     }
                     _ => match ex.constraint() {

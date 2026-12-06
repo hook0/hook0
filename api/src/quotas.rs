@@ -13,7 +13,9 @@ use uuid::Uuid;
 use crate::mailer::Mail;
 use crate::problems::Hook0Problem;
 
-/// Bounds how long a quota-enforcing transaction waits for the row lock it needs.
+/// Bounds how long a transaction waits for the row lock it serializes on: quota
+/// enforcement, and the minting and revocation of a user's session tokens
+/// (`iam::lock_user_sessions`).
 ///
 /// Must stay strictly below `DB_STATEMENT_TIMEOUT` when that one is set, otherwise the
 /// statement timeout fires first and the wait surfaces as a `500` instead of a retryable
@@ -352,8 +354,13 @@ impl Quotas {
     /// next request that reuses the pooled connection.
     ///
     /// The setting stays in effect for the rest of the transaction, so it also bounds
-    /// the lock waits of the insert that follows. That is intentional.
-    async fn set_lock_timeout(tx: &mut Transaction<'_, Postgres>) -> Result<(), Hook0Problem> {
+    /// the lock waits of the statements that follow. That is intentional.
+    ///
+    /// Taking a `Transaction` rather than any executor is deliberate: `SET LOCAL` outside a
+    /// transaction has no effect, and neither would the row lock it is meant to bound.
+    pub(crate) async fn set_lock_timeout(
+        tx: &mut Transaction<'_, Postgres>,
+    ) -> Result<(), sqlx::Error> {
         // GUC values cannot be bound as `$1` parameters, so the value is interpolated. It is a
         // compile-time constant rendered as an integer number of milliseconds, never user input.
         query(AssertSqlSafe(format!(
