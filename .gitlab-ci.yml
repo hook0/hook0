@@ -194,7 +194,17 @@ osv_dependency_scan:
   # unscanned. The scan reads the source tree and consumes no artifact, so it
   # has nothing to wait for.
   needs: []
-  image: golang:1.27
+  # The scanner's own published image rather than `go install` on a Go one: compiling it fetched
+  # its whole module graph from the module proxy on every run, and a transfer cut anywhere in that
+  # graph failed the job before it had scanned anything. The image carries a Go toolchain, which
+  # the scanner uses to tell whether a vulnerable Go symbol is actually called.
+  #
+  # The digest is the multi-platform index of that tag, and it is what gets pulled: raising the
+  # version without replacing it changes nothing but the label.
+  image:
+    name: ghcr.io/google/osv-scanner:v2.6.0@sha256:afd838850ac1a0fcc15ff4a041dc9ba11123c3f0d2666217a5f0fcf9222b55fa
+    # The image starts the scanner itself; the runner needs a shell to run the script in.
+    entrypoint: [""]
   retry:
     max: 2
     when:
@@ -213,14 +223,13 @@ osv_dependency_scan:
       allow_failure: false
     - when: on_success
       allow_failure: true
-  before_script:
-    - go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.6.0
   script:
     # --config is explicit on purpose: osv-scanner otherwise looks for a config
     # next to each manifest it finds, so the root osv-scanner.toml only governed
     # Cargo.lock and every documented ignore was silently skipped for the npm
     # lockfiles living in subdirectories.
-    - osv-scanner --recursive --config=osv-scanner.toml .
+    # Spelled from the root because that is where the image puts it, outside PATH.
+    - /osv-scanner --recursive --config=osv-scanner.toml .
 
 # Container images are scanned where they exist: in the tag pipelines that push
 # them, against the exact bytes published (see .release-container-scan in

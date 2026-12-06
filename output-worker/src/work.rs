@@ -1121,7 +1121,8 @@ mod tests {
         // Signature must be consistant and ignore header name's case and order
         headers.insert(
             "X-EVENT-TYPE",
-            HeaderValue::from_str("pj.cartão.autorização").expect("Invalid header values"),
+            HeaderValue::from_bytes("pj.cartão.autorização".as_bytes())
+                .expect("Invalid header values"),
         );
 
         let sig = Signature::new(secret, payload.as_bytes(), signed_at, &headers);
