@@ -10,7 +10,8 @@
 //! ```zig
 //! const hook0 = @import("hook0");
 //!
-//! var client: hook0.Client = .init(io, "https://app.hook0.com/api/v1", application_id, token, .{});
+//! // Plain HTTP only: an `https` URL is refused.
+//! var client: hook0.Client = .init(io, "http://127.0.0.1:8081/api/v1", application_id, token, .{});
 //! const sent = try client.sendEvent(allocator, .{
 //!     .event_type = "billing.invoice.created",
 //!     .payload = "{\"invoice\":\"in_1\"}",

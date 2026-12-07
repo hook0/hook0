@@ -15,12 +15,19 @@
 //! bound rather than a rule somebody remembered: the buffers are sized from the bounds, so a head
 //! this client will not accept is one it cannot hold.
 //!
+//! This transport speaks plain HTTP and offers no TLS, so an `https` URL is refused as one nothing
+//! can be sent to, before a socket is opened. Every request carries the token, and a client that
+//! cannot establish who it is talking to over a protected scheme must not write it at all. The
+//! refusal is what to replace once TLS is offered here, with the server's certificate verified.
+//!
 //! Every read is given what is left of the attempt's budget, worked out again before each one, so a
 //! server answering one byte just under the timeout cannot hold a caller for as long as it likes.
-//! Connecting is the one step that is not: `std.Io.Threaded` in Zig 0.16.0 refuses a
-//! `ConnectOptions.timeout` outright — `@panic("TODO implement netConnectIpPosix with timeout")` —
-//! so that step is bounded by the kernel's own connect timeout until the standard library implements
-//! it. It is stated here rather than left for somebody to find.
+//! The rest of an attempt is not held to that budget. `std.Io.Threaded` in Zig 0.16.0 refuses a
+//! `ConnectOptions.timeout` outright —
+//! `@panic("TODO implement netConnectIpPosix with timeout")` — so looking a name up and connecting
+//! are bounded by the resolver's and the kernel's own timeouts until the standard library
+//! implements it, and writing the request waits for as long as the connection takes it. It is stated
+//! here rather than left for somebody to find.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -206,6 +213,14 @@ pub const Reached = struct {
     }
 };
 
+/// The number of bytes a `Content-Length` states, which HTTP writes in digits and nothing else.
+fn lengthOf(value: []const u8) ?usize {
+    for (value) |character| {
+        if (!std.ascii.isDigit(character)) return null;
+    }
+    return std.fmt.parseInt(usize, value, 10) catch null;
+}
+
 /// One exchange with the API, bounded on every axis a server controls.
 pub const Transport = struct {
     io: std.Io,
@@ -239,6 +254,8 @@ pub const Transport = struct {
         asked: runtime.Request,
     ) !Delivered {
         const reached = try self.resolved(allocator, asked);
+        // Refused before a socket is opened: see the head of this file.
+        if (reached.secure) return error.UnusableApiUrl;
         const deadline = self.deadlineFromNow();
 
         var written: ?[]const u8 = null;
@@ -249,17 +266,23 @@ pub const Transport = struct {
             written = out.written();
         }
 
-        // The address is parsed rather than resolved: what this client is pointed at is a host it
-        // was configured with, and a name that has to be looked up is resolved through `Io`.
-        const address = net.IpAddress.parse(reached.host, reached.port) catch
-            net.IpAddress.resolve(self.io, reached.host, reached.port) catch
-            return error.UnusableApiUrl;
-
-        const stream = address.connect(self.io, .{ .mode = .stream }) catch return error.NoAnswer;
+        const stream = try self.connect(reached.host, reached.port);
         defer stream.close(self.io);
 
         try self.send(stream, reached, asked.method, written);
         return self.readAnswer(allocator, stream, deadline);
+    }
+
+    /// A TCP connection to `host`, which is either an address written out or a name to look up.
+    fn connect(self: *Transport, host: []const u8, port: u16) TransportError!net.Stream {
+        // Looks nothing up: it reads an address, interface scope included.
+        const literal: ?net.IpAddress = net.IpAddress.resolve(self.io, host, port) catch null;
+        if (literal) |address| {
+            return address.connect(self.io, .{ .mode = .stream }) catch error.NoAnswer;
+        }
+
+        const name = net.HostName.init(host) catch return error.UnusableApiUrl;
+        return name.connect(self.io, port, .{ .mode = .stream }) catch error.NoAnswer;
     }
 
     /// What the API answered, which is the status and the bytes.
@@ -395,6 +418,10 @@ pub const Transport = struct {
     /// The bytes arrive through `receiveTimeout`, which is the one read in the standard library that
     /// takes a deadline, and they are held in one buffer sized from the head and body bounds: the
     /// ceilings are what the allocation is, rather than something checked after the fact.
+    ///
+    /// An answer that states its length is complete once that many bytes of body have arrived, and is
+    /// no answer at all when the connection ends short of them. One that states none is complete when
+    /// the server closes.
     fn readAnswer(
         self: *Transport,
         allocator: std.mem.Allocator,
@@ -405,6 +432,7 @@ pub const Transport = struct {
         var chunk: [16 * 1024]u8 = undefined;
 
         var status: ?u16 = null;
+        var announced: ?usize = null;
         var headers: std.ArrayList(Delivered.Header) = .empty;
         var head_bytes: usize = 0;
         var read_from: usize = 0;
@@ -421,6 +449,7 @@ pub const Transport = struct {
                 if (status == null) {
                     if (line.len > self.bounds.max_header_bytes) return error.AnswerAboveABound;
                     const answered = std.mem.indexOfScalar(u8, line, ' ') orelse return error.NoAnswer;
+                    if (line.len - answered <= 3) return error.NoAnswer;
                     status = std.fmt.parseInt(u16, line[answered + 1 .. answered + 4], 10) catch
                         return error.NoAnswer;
                     continue;
@@ -436,14 +465,25 @@ pub const Transport = struct {
                 if (head_bytes > self.bounds.max_head_bytes) return error.AnswerAboveABound;
 
                 const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
-                try headers.append(allocator, .{
-                    .name = try std.ascii.allocLowerString(allocator, line[0..colon]),
-                    .value = std.mem.trim(u8, line[colon + 1 ..], " \t"),
-                });
+                const name = try std.ascii.allocLowerString(allocator, line[0..colon]);
+                const value = std.mem.trim(u8, line[colon + 1 ..], " \t");
+                if (std.mem.eql(u8, name, "content-length")) {
+                    // A length that cannot be read, or that another line contradicts, leaves
+                    // nothing to tell a whole body from a cut one.
+                    const stated = lengthOf(value) orelse return error.NoAnswer;
+                    if (announced != null and announced != stated) return error.NoAnswer;
+                    announced = stated;
+                }
+                // The value is copied because `held` moves as it grows, which a body arriving in
+                // several reads makes it do after the head has been read out of it.
+                try headers.append(allocator, .{ .name = name, .value = try allocator.dupe(u8, value) });
             }
 
             if (body_from) |from| {
                 if (held.items.len - from > self.bounds.max_response_bytes) return error.AnswerAboveABound;
+                if (announced) |length| {
+                    if (held.items.len - from >= length) break;
+                }
             } else if (held.items.len > self.bounds.max_head_bytes + self.bounds.max_header_bytes) {
                 return error.AnswerAboveABound;
             }
@@ -458,8 +498,12 @@ pub const Transport = struct {
         }
 
         const from = body_from orelse return error.NoAnswer;
-        const payload = held.items[from..];
+        var payload = held.items[from..];
         if (payload.len > self.bounds.max_response_bytes) return error.AnswerAboveABound;
+        if (announced) |length| {
+            if (payload.len < length) return error.NoAnswer;
+            payload = payload[0..length];
+        }
 
         return .{
             .status = status orelse return error.NoAnswer,
