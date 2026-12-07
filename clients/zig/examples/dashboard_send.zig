@@ -19,6 +19,7 @@ const std = @import("std");
 const hook0 = @import("hook0");
 
 pub fn send(io: std.Io, allocator: std.mem.Allocator) !void {
+    // This client speaks no TLS yet: an `https` API URL is refused before anything is sent.
     var client: hook0.Client = .init(
         io,
         "__HOOK0_API_URL__",

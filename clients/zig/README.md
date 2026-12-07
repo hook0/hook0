@@ -69,7 +69,8 @@ CI by name and by the checksum of the tarball it names.
 ```zig
 const hook0 = @import("hook0");
 
-var client: hook0.Client = .init(io, "https://app.hook0.com/api/v1", application_id, token, .{});
+// Plain HTTP only for now, see "What this client does not do yet" below.
+var client: hook0.Client = .init(io, "http://127.0.0.1:8081/api/v1", application_id, token, .{});
 
 const sent = try client.sendEvent(allocator, .{
     .event_type = "billing.invoice.paid",
@@ -201,12 +202,20 @@ Zig errors carry no payload, so what another SDK would say in a sentence is said
 error, and every failure is a member of a declared set. `client.detail` carries what an error
 cannot: the problem document the API answered, or how many attempts were spent over how long.
 
-### One thing this client does not do yet
+### What this client does not do yet
+
+It speaks no TLS. An `https` API URL is refused before anything, token included, is sent:
+`sendEvent` answers `error.Refused` and names `UnusableApiUrl` in `client.detail`, while
+`upsertEventTypes` and the generated operations answer `error.UnusableApiUrl` itself. The API URL is
+an `http` one, naming a host or giving an address, for an instance reached over a network you trust:
+your own machine, or through a proxy running beside your application that carries requests on over
+TLS.
 
 There is no timeout on opening the connection. `std.Io.net.ConnectOptions` declares one in 0.16 and
 the POSIX backend panics with `TODO implement netConnectIpPosix with timeout` when it is set, so
-setting it would trade a hang for a crash. Everything after the connection is held to
-`request_timeout_ms`, and the connect is left to the operating system's own.
+setting it would trade a hang for a crash. Every read of the answer is held to
+`request_timeout_ms`; looking the name up and connecting are left to the operating system's own
+timeouts, and so is writing the request.
 
 ---
 

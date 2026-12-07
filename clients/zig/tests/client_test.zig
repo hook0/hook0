@@ -361,3 +361,137 @@ test "a refusal too long to report whole is cut rather than carried into what a 
     try std.testing.expect(built.detail.len < padding.len);
     try std.testing.expect(std.mem.indexOf(u8, built.detail, "gave up") != null);
 }
+
+test "an https API URL is refused before anything, token included, is sent" {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const held = arena.allocator();
+
+    const listener = try helper.Eavesdropper.init(io, held);
+    defer listener.deinit();
+
+    const url = try std.fmt.allocPrint(held, "https://127.0.0.1:{d}", .{listener.port});
+    var transport: hook0.Transport = .{ .io = io, .base_url = url, .token = "token-xyz" };
+    try std.testing.expectError(
+        error.UnusableApiUrl,
+        transport.deliver(held, .{ .method = "GET", .path = "/api/v1/instance" }),
+    );
+
+    try std.testing.expectEqualStrings("", listener.overheard());
+}
+
+test "an https API URL is refused before its host is looked up" {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+
+    // A name reserved never to resolve: reaching for it would answer that nothing answered.
+    var transport: hook0.Transport = .{ .io = io, .base_url = "HTTPS://nowhere.invalid", .token = "token-xyz" };
+    try std.testing.expectError(
+        error.UnusableApiUrl,
+        transport.deliver(arena.allocator(), .{ .method = "GET", .path = "/api/v1/instance" }),
+    );
+}
+
+test "a send to an https API URL is refused at once and says the URL is why" {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const held = arena.allocator();
+
+    var built: hook0.Client = .init(io, "https://nowhere.invalid", "app-123", "token-xyz", helper.options(3));
+    try std.testing.expectError(error.Refused, built.sendEvent(held, helper.anEvent()));
+
+    try std.testing.expect(std.mem.indexOf(u8, built.detail, "after 1 attempts") != null);
+    try std.testing.expect(std.mem.indexOf(u8, built.detail, "UnusableApiUrl") != null);
+}
+
+test "an API URL naming a host is looked up and reached" {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const held = arena.allocator();
+
+    const scripted = [_]helper.Scripted{helper.ingested(helper.ingested_id)};
+    const api = try helper.FakeApi.init(io, held, &scripted);
+    defer api.deinit();
+
+    const url = try std.fmt.allocPrint(held, "http://localhost:{d}", .{api.port});
+    var built: hook0.Client = .init(io, url, "app-123", "token-xyz", helper.options(1));
+    const owned = try built.sendEvent(held, helper.anEvent());
+    defer owned.deinit();
+
+    try std.testing.expectEqual(@as(usize, 1), api.count());
+}
+
+/// What the transport makes of one answer written exactly as given.
+fn delivery(held: std.mem.Allocator, answer: []const u8) !hook0.Transport.Delivered {
+    const scripted = [_]helper.Scripted{.{ .verbatim = answer }};
+    const api = try helper.FakeApi.init(io, held, &scripted);
+    defer api.deinit();
+
+    var transport: hook0.Transport = .{ .io = io, .base_url = try api.baseUrl(held), .token = "token-xyz" };
+    return transport.deliver(held, .{ .method = "GET", .path = "/api/v1/instance" });
+}
+
+test "an answer whose status line stops short of a status is no answer" {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+
+    try std.testing.expectError(error.NoAnswer, delivery(arena.allocator(), "HTTP/1.1 2\r\n\r\n"));
+}
+
+test "an answer cut short of the length it announced is no answer" {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+
+    try std.testing.expectError(
+        error.NoAnswer,
+        delivery(arena.allocator(), "HTTP/1.1 200 OK\r\nContent-Length: 4096\r\n\r\n{\"cut\":"),
+    );
+}
+
+test "an answer whose announced length cannot be relied on is no answer" {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+
+    for ([_][]const u8{
+        "Content-Length: seven",
+        "Content-Length: 4096, 4096",
+        "Content-Length: 99999999999999999999999",
+        "Content-Length: 4096\r\nContent-Length: 2",
+    }) |stated| {
+        const answer = try std.fmt.allocPrint(arena.allocator(), "HTTP/1.1 200 OK\r\n{s}\r\n\r\n{{}}", .{stated});
+        try std.testing.expectError(error.NoAnswer, delivery(arena.allocator(), answer));
+    }
+}
+
+test "what follows the announced length is no part of the answer" {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+
+    const delivered = try delivery(arena.allocator(), "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}trailing");
+
+    try std.testing.expectEqualStrings("{}", delivered.payload);
+}
+
+test "the headers of an answer are still readable once a long body has arrived after them" {
+    // The allocator writes over everything it takes back, so a header still pointing into a buffer
+    // the body outgrew reads as noise here rather than as what happened to be left behind.
+    var poisoned: helper.Poisoned = .{};
+
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    const held = arena.allocator();
+
+    const body = try held.alloc(u8, 256 * 1024);
+    @memset(body, 'b');
+    const scripted = [_]helper.Scripted{
+        .{ .body = body, .headers = &.{.{ "X-Answered-By", "the-api-under-test" }} },
+    };
+    const api = try helper.FakeApi.init(io, held, &scripted);
+    defer api.deinit();
+
+    var transport: hook0.Transport = .{ .io = io, .base_url = try api.baseUrl(held), .token = "token-xyz" };
+    const delivered = try transport.deliver(poisoned.allocator(), .{ .method = "GET", .path = "/api/v1/instance" });
+
+    try std.testing.expectEqualStrings("the-api-under-test", delivered.get("x-answered-by").?);
+    try std.testing.expectEqualSlices(u8, body, delivered.payload);
+}

@@ -130,6 +130,9 @@ pub const Scripted = struct {
     /// Whether the API hangs up without answering at all, which is one of the ways the corpus names
     /// for a request that got no answer.
     close: bool = false,
+    /// A whole answer written as it stands, in place of the one built from the fields above, for the
+    /// cases about a head no well-behaved server writes.
+    verbatim: ?[]const u8 = null,
 };
 
 /// A request the API received, in the order it received it.
@@ -281,6 +284,12 @@ pub const FakeApi = struct {
         var writer = stream.writer(self.io, &write_buffer);
         const out = &writer.interface;
 
+        if (scripted.verbatim) |answer| {
+            try out.writeAll(answer);
+            try out.flush();
+            return;
+        }
+
         try out.print("HTTP/1.1 {d} Answer\r\n", .{scripted.status});
         try out.writeAll("Content-Type: application/json\r\n");
         try out.print("Content-Length: {d}\r\n", .{scripted.body.len});
@@ -366,3 +375,57 @@ pub fn refusal(
         , .{ problem, status, problem }),
     };
 }
+
+/// A loopback port that keeps the first bytes one connection sends it, and answers nothing.
+///
+/// What a client puts on the wire before any server has had a say is where a request that should
+/// never have left shows up, and nothing a refusal answers would show it.
+pub const Eavesdropper = struct {
+    io: std.Io,
+    server: net.Server,
+    port: u16,
+    heard: [max_request_bytes]u8 = undefined,
+    length: usize = 0,
+    thread: std.Thread = undefined,
+    joined: bool = false,
+
+    pub fn init(io: std.Io, allocator: std.mem.Allocator) !*Eavesdropper {
+        var address: net.IpAddress = .{ .ip4 = .loopback(0) };
+        const server = try address.listen(io, .{});
+
+        const self = try allocator.create(Eavesdropper);
+        self.* = .{ .io = io, .server = server, .port = server.socket.address.getPort() };
+        self.thread = try std.Thread.spawn(.{}, listen, .{self});
+        return self;
+    }
+
+    /// What the first read of the one connection brought, once that connection has been closed.
+    pub fn overheard(self: *Eavesdropper) []const u8 {
+        self.join();
+        return self.heard[0..self.length];
+    }
+
+    pub fn deinit(self: *Eavesdropper) void {
+        self.join();
+        self.server.deinit(self.io);
+    }
+
+    fn join(self: *Eavesdropper) void {
+        if (self.joined) return;
+        // A connection of our own releases the accept when no client ever arrived.
+        var target: net.IpAddress = .{ .ip4 = .loopback(self.port) };
+        if (target.connect(self.io, .{ .mode = .stream })) |stream| {
+            stream.close(self.io);
+        } else |_| {}
+        self.thread.join();
+        self.joined = true;
+    }
+
+    fn listen(self: *Eavesdropper) void {
+        const stream = self.server.accept(self.io) catch return;
+        defer stream.close(self.io);
+
+        const message = stream.socket.receive(self.io, &self.heard) catch return;
+        self.length = message.data.len;
+    }
+};

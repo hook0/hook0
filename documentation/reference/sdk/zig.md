@@ -43,7 +43,8 @@ exe.root_module.addImport("hook0", hook0.module("hook0"));
 ```zig example=send
 const hook0 = @import("hook0");
 
-var client: hook0.Client = .init(io, "https://app.hook0.com/api/v1", application_id, token, .{});
+// Plain HTTP only for now: an `https` URL is refused.
+var client: hook0.Client = .init(io, "http://127.0.0.1:8081/api/v1", application_id, token, .{});
 
 const sent = try client.sendEvent(allocator, .{
     .event_type = "billing.invoice.paid",
@@ -191,15 +192,15 @@ That is why a group takes an allocator of its own and has to be released. What `
 
 ## Errors
 
-`sendEvent` has an inferred error set, so it can answer an allocator failure or a transport failure as well as the four it names itself:
+`sendEvent` has an inferred error set, so it can answer an allocator failure as well as the four it names itself:
 
 | Error | Answered when |
 |-------|---------------|
 | `error.PayloadTooLarge` | The payload crossed `max_payload_bytes`, before any request went out |
-| `error.Refused` | The API refused the event and repeating the request would not help |
+| `error.Refused` | The API refused the event and repeating the request would not help, or the client could not use what it was given: an `https` API URL, which it refuses before sending anything |
 | `error.RetriesExhausted` | Every attempt failed |
 | `error.Unreadable` | The API accepted the event but answered something the client could not read |
-| `error.NoAnswer`, `error.AnswerAboveABound`, `error.UnusableApiUrl` | From `hook0.TransportError` |
+| `error.NoAnswer`, `error.AnswerAboveABound`, `error.UnusableApiUrl` | From `hook0.TransportError`, answered by `upsertEventTypes` and the generated operations; `sendEvent` reports them as `error.Refused` or `error.RetriesExhausted` and names them in `client.detail` |
 
 `client.detail` carries what the last failure said, which an error value cannot. `hook0.Cause` maps a `TransportError` to a name and to whether repeating the request could end differently.
 
