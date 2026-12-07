@@ -172,6 +172,11 @@ async function loginAndCreateAppWithEventType(
   );
 
   const eventTypeName = `${eventType.service}.${eventType.resource}.${eventType.verb}`;
+  // A navigation alone also succeeds when the app redirects elsewhere or the
+  // list fails to load: wait for the row before handing the page to the caller.
+  await expect(page.locator('[data-test="event-types-table"]')).toContainText(eventTypeName, {
+    timeout: BACKEND_ROUNDTRIP_TIMEOUT,
+  });
   return { ...env, eventTypeName };
 }
 
