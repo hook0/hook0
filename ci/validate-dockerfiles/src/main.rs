@@ -46,8 +46,41 @@ fn run(root: &Path) -> Result<u32, String> {
         let body = fs::read_to_string(df).map_err(|e| format!("read {}: {e}", df.display()))?;
         issues += report_workspace_coverage(rel, &body, &members);
         issues += check_dockerignore_consistency(root, df, rel, &body);
+        issues += check_release_base_is_patched(rel, &body);
     }
     Ok(issues)
+}
+
+/// A published Debian image carries the fixes released after its base was cut only if the build
+/// applies them, and the base is only the one that was reviewed if it is named by digest.
+fn check_release_base_is_patched(rel: &Path, body: &str) -> u32 {
+    if rel.file_name().is_none_or(|n| n != "Dockerfile.release") {
+        return 0;
+    }
+    let Some(base) = body
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("FROM "))
+        .next_back()
+        .filter(|base| base.starts_with("debian:"))
+    else {
+        return 0;
+    };
+    let mut issues = 0u32;
+    if !base.contains("@sha256:") {
+        eprintln!(
+            "[FAIL] {} does not pin its base `{base}` by digest",
+            rel.display()
+        );
+        issues += 1;
+    }
+    if !body.contains("apt-get upgrade -y") {
+        eprintln!(
+            "[FAIL] {} does not run `apt-get upgrade -y`, so fixes newer than its base are left out",
+            rel.display()
+        );
+        issues += 1;
+    }
+    issues
 }
 
 fn read_workspace_members(root: &Path) -> Result<BTreeSet<String>, String> {
@@ -388,6 +421,23 @@ mod tests {
         assert_eq!(
             issues, 0,
             "the repository must satisfy the Dockerfile guard"
+        );
+    }
+
+    #[test]
+    fn a_release_base_left_unpatched_or_unpinned_is_reported() {
+        let rel = Path::new("api/Dockerfile.release");
+        let upgrade = "RUN apt-get update && apt-get upgrade -y\n";
+        let pinned = "FROM debian:trixie-slim@sha256:0000\n";
+
+        assert_eq!(
+            check_release_base_is_patched(rel, &format!("{pinned}{upgrade}")),
+            0
+        );
+        assert_eq!(check_release_base_is_patched(rel, pinned), 1);
+        assert_eq!(
+            check_release_base_is_patched(rel, &format!("FROM debian:trixie-slim\n{upgrade}")),
+            1
         );
     }
 
