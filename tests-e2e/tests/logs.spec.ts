@@ -4,6 +4,7 @@ import {
   selectEventType,
   submitEventWithLabels,
   submitSubscriptionWithLabels,
+  openSubscriptionForm,
 } from "../fixtures/test-setup";
 
 /**
@@ -69,10 +70,7 @@ test.describe("Logs", () => {
     await expect(page).toHaveURL(/\/event_types$/, { timeout: 10000 });
 
     // Create a subscription
-    await page.goto(
-      `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions/new`
-    );
-    await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({ timeout: 10000 });
+    await openSubscriptionForm(page, env);
     await page
       .locator('[data-test="subscription-description-input"]')
       .fill(`Link Test Sub ${env.timestamp}`);
@@ -194,12 +192,7 @@ test.describe("Logs", () => {
     await expect(page.locator('[data-test="event-types-table"]')).toBeVisible({ timeout: 10000 });
 
     // Create a subscription
-    await page.goto(
-      `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions/new`
-    );
-    await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({
-      timeout: 10000,
-    });
+    await openSubscriptionForm(page, env);
 
     await page
       .locator('[data-test="subscription-description-input"]')

@@ -321,6 +321,33 @@ function submitSubscriptionWithLabels(
   );
 }
 
+/**
+ * Opens a subscription form the way a user does, from the list: the creation one,
+ * or the edition one of the subscription carrying `description`.
+ *
+ * Every test that saves must come this way. A successful save calls
+ * `router.back()`, and when the form itself was the target of a `page.goto`, the
+ * entry behind it belongs to an earlier document: going back reloads the page
+ * just as the response arrives, and Playwright then sometimes never reports it.
+ */
+async function openSubscriptionForm(
+  page: import("@playwright/test").Page,
+  env: { organizationId: string; applicationId: string },
+  description?: string
+): Promise<void> {
+  await page.goto(
+    `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions`
+  );
+  const opener =
+    description === undefined
+      ? page.locator('[data-test="subscriptions-create-button"]')
+      : page.locator('[data-test="subscription-description-link"]', { hasText: description });
+  await opener.click({ timeout: UI_RENDER_TIMEOUT });
+  await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({
+    timeout: UI_RENDER_TIMEOUT,
+  });
+}
+
 export {
   loginAsNewUser,
   loginAndCreateApp,
@@ -328,6 +355,7 @@ export {
   expectToast,
   fromItsOwnAddress,
   selectEventType,
+  openSubscriptionForm,
   submitEventWithLabels,
   submitSubscriptionWithLabels,
   API_BASE_URL,
