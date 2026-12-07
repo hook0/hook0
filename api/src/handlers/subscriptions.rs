@@ -1773,6 +1773,16 @@ mod repeated_event_types_tests {
         seed_membership(&pool, user, org, "editor").await;
         let user_token = issue_user_token(&pool, &private_key, user, org, "editor").await;
         let (application_id, _) = seed_event(&pool, org).await;
+        for statement in [
+            "INSERT INTO event.verb (application__id, verb__name) VALUES ($1, 'updated')",
+            "INSERT INTO event.event_type (application__id, service__name, resource_type__name, verb__name) VALUES ($1, 'test', 'resource', 'updated')",
+        ] {
+            sqlx::query(statement)
+                .bind(application_id)
+                .execute(&pool)
+                .await
+                .expect("seed a second event type");
+        }
 
         let state = test_state(pool.clone(), private_key.clone(), None).await;
         let biscuit_auth = crate::middleware_biscuit::BiscuitAuth {
@@ -1796,7 +1806,13 @@ mod repeated_event_types_tests {
         let body = json!({
             "application_id": application_id,
             "is_enabled": true,
-            "event_types": ["test.resource.created", "test.resource.created"],
+            // Repeats are apart and out of alphabetical order: removing only adjacent ones, or
+            // sorting, would not do.
+            "event_types": [
+                "test.resource.updated",
+                "test.resource.created",
+                "test.resource.updated",
+            ],
             "labels": {"all": "yes"},
             "target": {
                 "type": "http",
@@ -1814,7 +1830,10 @@ mod repeated_event_types_tests {
         let created = test::call_service(&app, create).await;
         assert_eq!(created.status().as_u16(), 201);
         let created: Value = test::read_body_json(created).await;
-        assert_eq!(created["event_types"], json!(["test.resource.created"]));
+        assert_eq!(
+            created["event_types"],
+            json!(["test.resource.updated", "test.resource.created"])
+        );
         let subscription_id: Uuid = created["subscription_id"]
             .as_str()
             .and_then(|id| id.parse().ok())
@@ -1828,15 +1847,18 @@ mod repeated_event_types_tests {
         let edited = test::call_service(&app, edit).await;
         assert_eq!(edited.status().as_u16(), 200);
         let edited: Value = test::read_body_json(edited).await;
-        assert_eq!(edited["event_types"], json!(["test.resource.created"]));
+        assert_eq!(
+            edited["event_types"],
+            json!(["test.resource.updated", "test.resource.created"])
+        );
 
         let stored: Vec<String> = sqlx::query_scalar(
-            "SELECT event_type__name FROM webhook.subscription__event_type WHERE subscription__id = $1",
+            "SELECT event_type__name FROM webhook.subscription__event_type WHERE subscription__id = $1 ORDER BY event_type__name",
         )
         .bind(subscription_id)
         .fetch_all(&pool)
         .await
         .expect("read the event types the subscription listens to");
-        assert_eq!(stored, ["test.resource.created"]);
+        assert_eq!(stored, ["test.resource.created", "test.resource.updated"]);
     }
 }
