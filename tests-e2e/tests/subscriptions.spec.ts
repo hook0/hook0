@@ -3,6 +3,7 @@ import {
   loginAndCreateAppWithEventType,
   API_BASE_URL,
   selectEventType,
+  UI_RENDER_TIMEOUT,
 } from "../fixtures/test-setup";
 
 /**
@@ -11,6 +12,34 @@ import {
  * Tests for creating, viewing, updating, and deleting webhook subscriptions.
  * Following the Three-Step Verification Pattern.
  */
+
+/**
+ * Opens a subscription form the way a user does, from the list: the creation one,
+ * or the edition one of the subscription carrying `description`.
+ *
+ * Every test that saves must come this way. A successful save calls
+ * `router.back()`, and when the form itself was the target of a `page.goto`, the
+ * entry behind it belongs to an earlier document: going back reloads the page
+ * just as the response arrives, and Playwright then sometimes never reports it.
+ */
+async function openSubscriptionForm(
+  page: import("@playwright/test").Page,
+  env: { organizationId: string; applicationId: string },
+  description?: string
+): Promise<void> {
+  await page.goto(
+    `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions`
+  );
+  const opener =
+    description === undefined
+      ? page.locator('[data-test="subscriptions-create-button"]')
+      : page.locator('[data-test="subscription-description-link"]', { hasText: description });
+  await opener.click({ timeout: UI_RENDER_TIMEOUT });
+  await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({
+    timeout: UI_RENDER_TIMEOUT,
+  });
+}
+
 test.describe("Subscriptions", () => {
   test("should display subscriptions list with created subscription", async ({ page, request }) => {
     const env = await loginAndCreateAppWithEventType(page, request, "list", {
@@ -28,13 +57,7 @@ test.describe("Subscriptions", () => {
     const webhookUrl = "https://webhook.site/test-list";
 
     // Step 1: CREATE a subscription via UI
-    await page.goto(
-      `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions/new`
-    );
-
-    await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({
-      timeout: 10000,
-    });
+    await openSubscriptionForm(page, env);
 
     await page.locator('[data-test="subscription-description-input"]').fill(description);
     await page.locator('[data-test="subscription-method-select"]').selectOption("POST");
@@ -127,13 +150,7 @@ test.describe("Subscriptions", () => {
     const webhookUrl = "https://webhook.site/test-hook";
 
     // Navigate to create subscription page
-    await page.goto(
-      `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions/new`
-    );
-
-    await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({
-      timeout: 10000,
-    });
+    await openSubscriptionForm(page, env);
 
     // Step 1: Fill form
     await page.locator('[data-test="subscription-description-input"]').fill(description);
@@ -257,13 +274,7 @@ test.describe("Subscriptions", () => {
     env: { organizationId: string; applicationId: string; timestamp: number },
     description: string
   ): Promise<string> {
-    await page.goto(
-      `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions/new`
-    );
-
-    await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({
-      timeout: 10000,
-    });
+    await openSubscriptionForm(page, env);
 
     await page.locator('[data-test="subscription-description-input"]').fill(description);
     await page.locator('[data-test="subscription-method-select"]').selectOption("POST");
@@ -362,20 +373,13 @@ test.describe("Subscriptions", () => {
     const subscriptionId = await createSubscription(page, request, env, originalDescription);
 
     // Navigate to subscription edit page
-    await page.goto(
-      `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions/${subscriptionId}`
-    );
-
-    await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({
-      timeout: 10000,
-    });
+    await openSubscriptionForm(page, env, originalDescription);
 
     // Step 1: Update the description
     await page.locator('[data-test="subscription-description-input"]').clear();
     await page.locator('[data-test="subscription-description-input"]').fill(updatedDescription);
 
     // Step 2: Submit and wait for API response
-    // Use simple predicate - don't try to access response body in predicate due to navigation race condition
     const responsePromise = page.waitForResponse(
       (response) =>
         response.url().includes(`/api/v1/subscriptions/${subscriptionId}`) &&
@@ -387,7 +391,7 @@ test.describe("Subscriptions", () => {
 
     const response = await responsePromise;
 
-    // Step 3: Verify API response status (body may not be available due to navigation)
+    // Step 3: Verify API response status
     expect(response.status()).toBeLessThan(400);
 
     // Step 4: Wait for navigation away from the edit page (router.back() is called)
@@ -420,20 +424,13 @@ test.describe("Subscriptions", () => {
     const subscriptionId = await createSubscription(page, request, env, description);
 
     // Navigate to subscription edit page
-    await page.goto(
-      `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions/${subscriptionId}`
-    );
-
-    await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({
-      timeout: 10000,
-    });
+    await openSubscriptionForm(page, env, description);
 
     // Step 1: Update the URL
     await page.locator('[data-test="subscription-url-input"]').clear();
     await page.locator('[data-test="subscription-url-input"]').fill(updatedUrl);
 
     // Step 2: Submit and wait for API response
-    // Use simple predicate - don't try to access response body in predicate due to navigation race condition
     const responsePromise = page.waitForResponse(
       (response) =>
         response.url().includes(`/api/v1/subscriptions/${subscriptionId}`) &&
@@ -445,7 +442,7 @@ test.describe("Subscriptions", () => {
 
     const response = await responsePromise;
 
-    // Step 3: Verify API response status (body may not be available due to navigation)
+    // Step 3: Verify API response status
     expect(response.status()).toBeLessThan(400);
 
     // Step 4: Wait for navigation away from the edit page (router.back() is called)
