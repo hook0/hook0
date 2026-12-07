@@ -135,7 +135,13 @@ async function loginAndCreateApp(
 }
 
 /**
- * Login + create an application + create an event type. Returns full env.
+ * Login + create an application + create an event type. Returns full env, with
+ * the page left on the application's event type list.
+ *
+ * The event type is created through the API with the session's own token. Every
+ * caller needs it to exist and none of them is testing its form, which has its
+ * own cover (event-types.spec.ts); driving that form here made unrelated tests
+ * depend on it, and one of them failed with the form filled and no request sent.
  */
 async function loginAndCreateAppWithEventType(
   page: import("@playwright/test").Page,
@@ -146,25 +152,24 @@ async function loginAndCreateAppWithEventType(
   allowForSetupStep();
   const env = await loginAndCreateApp(page, request, testId);
 
-  await page.goto(
-    `/organizations/${env.organizationId}/applications/${env.applicationId}/event_types/new`
+  const accessToken: string = await page.evaluate(
+    () => JSON.parse(window.localStorage.getItem("auth")!).accessToken
   );
-  await expect(page.locator('[data-test="event-type-form"]')).toBeVisible({
-    timeout: UI_RENDER_TIMEOUT,
+  const etResponse = await request.post(`${API_BASE_URL}/event_types`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    data: {
+      application_id: env.applicationId,
+      service: eventType.service,
+      resource_type: eventType.resource,
+      verb: eventType.verb,
+    },
+    timeout: BACKEND_ROUNDTRIP_TIMEOUT,
   });
-  await page.locator('[data-test="event-type-service-input"]').fill(eventType.service);
-  await page.locator('[data-test="event-type-resource-input"]').fill(eventType.resource);
-  await page.locator('[data-test="event-type-verb-input"]').fill(eventType.verb);
-
-  const createETResponse = page.waitForResponse(
-    (response) =>
-      response.url().includes("/api/v1/event_types") && response.request().method() === "POST",
-    { timeout: BACKEND_ROUNDTRIP_TIMEOUT }
-  );
-  await page.locator('[data-test="event-type-submit-button"]').click();
-  const etResponse = await createETResponse;
   expect(etResponse.status()).toBeLessThan(400);
-  await expect(page).toHaveURL(/\/event_types$/, { timeout: BACKEND_ROUNDTRIP_TIMEOUT });
+
+  await page.goto(
+    `/organizations/${env.organizationId}/applications/${env.applicationId}/event_types`
+  );
 
   const eventTypeName = `${eventType.service}.${eventType.resource}.${eventType.verb}`;
   return { ...env, eventTypeName };
