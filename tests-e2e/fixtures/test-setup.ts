@@ -135,7 +135,13 @@ async function loginAndCreateApp(
 }
 
 /**
- * Login + create an application + create an event type. Returns full env.
+ * Login + create an application + create an event type. Returns full env, with
+ * the page left on the application's event type list.
+ *
+ * The event type is created through the API with the session's own token. Every
+ * caller needs it to exist and none of them is testing its form, which has its
+ * own cover (event-types.spec.ts); driving that form here made unrelated tests
+ * depend on it, and one of them failed with the form filled and no request sent.
  */
 async function loginAndCreateAppWithEventType(
   page: import("@playwright/test").Page,
@@ -146,27 +152,31 @@ async function loginAndCreateAppWithEventType(
   allowForSetupStep();
   const env = await loginAndCreateApp(page, request, testId);
 
-  await page.goto(
-    `/organizations/${env.organizationId}/applications/${env.applicationId}/event_types/new`
+  const accessToken: string = await page.evaluate(
+    () => JSON.parse(window.localStorage.getItem("auth")!).accessToken
   );
-  await expect(page.locator('[data-test="event-type-form"]')).toBeVisible({
-    timeout: UI_RENDER_TIMEOUT,
+  const etResponse = await request.post(`${API_BASE_URL}/event_types`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    data: {
+      application_id: env.applicationId,
+      service: eventType.service,
+      resource_type: eventType.resource,
+      verb: eventType.verb,
+    },
+    timeout: BACKEND_ROUNDTRIP_TIMEOUT,
   });
-  await page.locator('[data-test="event-type-service-input"]').fill(eventType.service);
-  await page.locator('[data-test="event-type-resource-input"]').fill(eventType.resource);
-  await page.locator('[data-test="event-type-verb-input"]').fill(eventType.verb);
-
-  const createETResponse = page.waitForResponse(
-    (response) =>
-      response.url().includes("/api/v1/event_types") && response.request().method() === "POST",
-    { timeout: BACKEND_ROUNDTRIP_TIMEOUT }
-  );
-  await page.locator('[data-test="event-type-submit-button"]').click();
-  const etResponse = await createETResponse;
   expect(etResponse.status()).toBeLessThan(400);
-  await expect(page).toHaveURL(/\/event_types$/, { timeout: BACKEND_ROUNDTRIP_TIMEOUT });
+
+  await page.goto(
+    `/organizations/${env.organizationId}/applications/${env.applicationId}/event_types`
+  );
 
   const eventTypeName = `${eventType.service}.${eventType.resource}.${eventType.verb}`;
+  // A navigation alone also succeeds when the app redirects elsewhere or the
+  // list fails to load: wait for the row before handing the page to the caller.
+  await expect(page.locator('[data-test="event-types-table"]')).toContainText(eventTypeName, {
+    timeout: BACKEND_ROUNDTRIP_TIMEOUT,
+  });
   return { ...env, eventTypeName };
 }
 
@@ -311,6 +321,33 @@ function submitSubscriptionWithLabels(
   );
 }
 
+/**
+ * Opens a subscription form the way a user does, from the list: the creation one,
+ * or the edition one of the subscription carrying `description`.
+ *
+ * Every test that saves must come this way. A successful save calls
+ * `router.back()`, and when the form itself was the target of a `page.goto`, the
+ * entry behind it belongs to an earlier document: going back reloads the page
+ * just as the response arrives, and Playwright then sometimes never reports it.
+ */
+async function openSubscriptionForm(
+  page: import("@playwright/test").Page,
+  env: { organizationId: string; applicationId: string },
+  description?: string
+): Promise<void> {
+  await page.goto(
+    `/organizations/${env.organizationId}/applications/${env.applicationId}/subscriptions`
+  );
+  const opener =
+    description === undefined
+      ? page.locator('[data-test="subscriptions-create-button"]')
+      : page.locator('[data-test="subscription-description-link"]', { hasText: description });
+  await opener.click({ timeout: UI_RENDER_TIMEOUT });
+  await expect(page.locator('[data-test="subscription-form"]')).toBeVisible({
+    timeout: UI_RENDER_TIMEOUT,
+  });
+}
+
 export {
   loginAsNewUser,
   loginAndCreateApp,
@@ -318,6 +355,7 @@ export {
   expectToast,
   fromItsOwnAddress,
   selectEventType,
+  openSubscriptionForm,
   submitEventWithLabels,
   submitSubscriptionWithLabels,
   API_BASE_URL,
