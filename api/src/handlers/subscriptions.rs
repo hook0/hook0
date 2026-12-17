@@ -478,10 +478,25 @@ pub async fn get(
     }
 }
 
+/// Reads `event_types` as the set it stands for, keeping the first occurrence of each name in the
+/// order the caller sent them. A subscription listens to an event type or does not, so a repeated
+/// name changes nothing, while storing it twice would violate the primary key of
+/// `webhook.subscription__event_type`. Size limits are validated on the result.
+fn deserialize_unique_event_types<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let mut event_types = Vec::<String>::deserialize(deserializer)?;
+    let mut seen = HashSet::new();
+    event_types.retain(|name| seen.insert(name.clone()));
+    Ok(event_types)
+}
+
 #[derive(Debug, Serialize, Deserialize, Apiv2Schema, Validate)]
 pub struct SubscriptionPost {
     application_id: Uuid,
     is_enabled: bool,
+    #[serde(deserialize_with = "deserialize_unique_event_types")]
     #[validate(custom(function = "crate::validators::event_types"))]
     event_types: Vec<String>,
     #[validate(length(min = 1, max = 100))]
@@ -1733,5 +1748,117 @@ mod cancel_pending_request_attempts_tests {
             still_pending, 0,
             "disabling the subscription must fail its paused and unpaused pending request attempts"
         );
+    }
+}
+
+/// An event type named twice in a request body must not reach the primary key of
+/// `webhook.subscription__event_type`.
+#[cfg(test)]
+mod repeated_event_types_tests {
+    use crate::google_ads::test_support::{
+        issue_user_token, seed_event, seed_membership, seed_org, seed_user, test_state,
+    };
+    use actix_web::{App, test, web};
+    use serde_json::{Value, json};
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    #[sqlx::test]
+    async fn create_and_edit_store_a_repeated_event_type_once(pool: PgPool) {
+        let keypair = biscuit_auth::KeyPair::new();
+        let private_key = keypair.private();
+
+        let user = seed_user(&pool).await;
+        let org = seed_org(&pool, user).await;
+        seed_membership(&pool, user, org, "editor").await;
+        let user_token = issue_user_token(&pool, &private_key, user, org, "editor").await;
+        let (application_id, _) = seed_event(&pool, org).await;
+        for statement in [
+            "INSERT INTO event.verb (application__id, verb__name) VALUES ($1, 'updated')",
+            "INSERT INTO event.event_type (application__id, service__name, resource_type__name, verb__name) VALUES ($1, 'test', 'resource', 'updated')",
+        ] {
+            sqlx::query(statement)
+                .bind(application_id)
+                .execute(&pool)
+                .await
+                .expect("seed a second event type");
+        }
+
+        let state = test_state(pool.clone(), private_key.clone(), None).await;
+        let biscuit_auth = crate::middleware_biscuit::BiscuitAuth {
+            db: pool.clone(),
+            biscuit_private_key: private_key.clone(),
+            master_api_key: None,
+            enable_application_secret_compatibility: true,
+        };
+        let app = test::init_service(
+            App::new().app_data(web::Data::new(state)).service(
+                web::scope("/api/v1").service(
+                    web::scope("/subscriptions")
+                        .wrap(biscuit_auth)
+                        .route("", web::post().to(super::create))
+                        .route("/{subscription_id}", web::put().to(super::edit)),
+                ),
+            ),
+        )
+        .await;
+
+        let body = json!({
+            "application_id": application_id,
+            "is_enabled": true,
+            // Repeats are apart and out of alphabetical order: removing only adjacent ones, or
+            // sorting, would not do.
+            "event_types": [
+                "test.resource.updated",
+                "test.resource.created",
+                "test.resource.updated",
+            ],
+            "labels": {"all": "yes"},
+            "target": {
+                "type": "http",
+                "method": "POST",
+                "url": "https://example.test/hook",
+                "headers": {},
+            },
+        });
+
+        let create = test::TestRequest::post()
+            .uri("/api/v1/subscriptions")
+            .insert_header(("Authorization", format!("Bearer {user_token}")))
+            .set_json(&body)
+            .to_request();
+        let created = test::call_service(&app, create).await;
+        assert_eq!(created.status().as_u16(), 201);
+        let created: Value = test::read_body_json(created).await;
+        assert_eq!(
+            created["event_types"],
+            json!(["test.resource.updated", "test.resource.created"])
+        );
+        let subscription_id: Uuid = created["subscription_id"]
+            .as_str()
+            .and_then(|id| id.parse().ok())
+            .expect("create returns a subscription id");
+
+        let edit = test::TestRequest::put()
+            .uri(&format!("/api/v1/subscriptions/{subscription_id}"))
+            .insert_header(("Authorization", format!("Bearer {user_token}")))
+            .set_json(&body)
+            .to_request();
+        let edited = test::call_service(&app, edit).await;
+        assert_eq!(edited.status().as_u16(), 200);
+        let edited: Value = test::read_body_json(edited).await;
+        assert_eq!(
+            edited["event_types"],
+            json!(["test.resource.updated", "test.resource.created"])
+        );
+
+        let stored: Vec<String> = sqlx::query_scalar(
+            "SELECT event_type__name FROM webhook.subscription__event_type WHERE subscription__id = $1 ORDER BY event_type__name",
+        )
+        .bind(subscription_id)
+        .fetch_all(&pool)
+        .await
+        .expect("read the event types the subscription listens to");
+        assert_eq!(stored, ["test.resource.created", "test.resource.updated"]);
     }
 }
