@@ -10,7 +10,7 @@ keywords = ["webhooks", "webhook", "webhook-server", "sentry", "saas"]
 license = "SSPL-1.0"
 
 [dependencies]
-chrono = "0.4.45"
+chrono = "0.4.46"
 prost = "0.14.6"
 prost-wkt = "0.7.2"
 prost-wkt-types = "0.7.2"
@@ -18,8 +18,8 @@ prost-wkt-types = "0.7.2"
 # compiled because building the API or the worker unified the feature in for it: on its
 # own, `cargo test -p hook0-protobuf` and `cargo publish` both failed inside `pulsar`.
 pulsar = { version = "6.9.1", default-features = false, features = ["tokio-rustls-runtime"] }
-serde = "1.0.229"
-serde_json = "1.0.154"
+serde = "1.0.230"
+serde_json = "1.0.157"
 thiserror = "2.0.21"
 uuid = "1.29.3"
 

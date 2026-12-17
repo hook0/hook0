@@ -1249,8 +1249,7 @@ mod quota_race_tests {
             .await
             .expect("open a wider pool on the test database");
 
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -1490,8 +1489,7 @@ mod secret_visibility_tests {
     /// both `list` and `get`, with every other field untouched and no 403.
     #[sqlx::test]
     async fn secret_is_visible_to_editor_and_service_but_omitted_for_viewer(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         // One org with an Editor (its creator) and a separate Viewer, so both
         // roles exercise the very same subscription.
@@ -1673,8 +1671,7 @@ mod cancel_pending_request_attempts_tests {
     async fn disabling_a_subscription_fails_its_paused_and_unpaused_pending_request_attempts(
         pool: PgPool,
     ) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -1765,8 +1762,7 @@ mod repeated_event_types_tests {
 
     #[sqlx::test]
     async fn create_and_edit_store_a_repeated_event_type_once(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;

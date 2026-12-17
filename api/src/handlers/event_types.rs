@@ -357,8 +357,7 @@ mod quota_race_tests {
             .await
             .expect("open a wider pool on the test database");
 
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;

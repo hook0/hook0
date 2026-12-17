@@ -9,29 +9,29 @@ keywords = ["webhooks", "webhook", "webhook-server", "events", "saas"]
 homepage = "https://www.hook0.com/"
 
 [dependencies]
-chrono = { version = "0.4.45", features = ["serde"] }
+chrono = { version = "0.4.46", features = ["serde"] }
 hex = { version = "0.4.3", optional = true }
 hmac = { version = "0.13.0", optional = true }
 http = { version = "1.6.0", optional = true }
 lazy-regex = { version = "3.6.2", optional = true }
-tracing = { version = "0.1.44", features = ["log"] }
+tracing = { version = "0.1.45", features = ["log"] }
 reqwest = { version = "0.13.5", features = ["hickory-dns", "json", "query"], optional = true }
-serde = { version = "1.0.229", features = ["derive"], optional = true }
-serde_json = { version = "1.0.154", optional = true }
+serde = { version = "1.0.230", features = ["derive"], optional = true }
+serde_json = { version = "1.0.157", optional = true }
 sha2 = { version = "0.11.3", optional = true }
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["time"], optional = true }
+tokio = { version = "1.54.2", features = ["time"], optional = true }
 url = { version = "2.5.9", features = ["serde"], optional = true }
 uuid = { version = "1.29.3", features = ["serde", "v7"], optional = true }
 
 [dev-dependencies]
-actix-web = { version = "4.21.0", default-features = false, features = ["macros"] }
+actix-web = { version = "4.24.0", default-features = false, features = ["macros"] }
 proptest = "1.12.0"
 # The shared conformance corpus is read by the suites of both features, including the one built
 # without the producer half that pulls this in.
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 
-tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
 
 [features]
 default = ["producer", "consumer"]

@@ -273,8 +273,8 @@ mod password_policy_tests {
     /// test service is not nameable here.
     macro_rules! init_api {
         ($pool:expr) => {{
-            let keypair = biscuit_auth::KeyPair::new();
-            let state = test_state($pool.clone(), keypair.private(), None).await;
+            let private_key = biscuit_auth::PrivateKey::new();
+            let state = test_state($pool.clone(), private_key, None).await;
 
             // The real IP middleware, because the handler extracts `UserIp` and
             // would answer 500 in plain text without it. No reverse proxy in

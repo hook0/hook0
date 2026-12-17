@@ -439,7 +439,7 @@ pub(crate) mod test_support {
     use super::*;
 
     use actix_web::test;
-    use biscuit_auth::KeyPair;
+    use biscuit_auth::PrivateKey;
     use lettre::Address;
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
     use std::net::SocketAddr;
@@ -486,7 +486,7 @@ pub(crate) mod test_support {
             db,
             pulsar: None,
             object_storage: None,
-            biscuit_private_key: KeyPair::new().private(),
+            biscuit_private_key: PrivateKey::new(),
             mailer,
             app_url: Url::parse("https://app.example.test/").expect("parse app url"),
             #[cfg(feature = "migrate-users-from-keycloak")]

@@ -1127,8 +1127,7 @@ mod events_per_day_quota_tests {
     async fn rotating_applications_does_not_reset_the_organizations_daily_event_quota(
         pool: PgPool,
     ) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;

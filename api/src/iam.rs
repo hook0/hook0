@@ -1,7 +1,7 @@
 use biscuit_auth::builder::{Fact, MapKey, Term};
 use biscuit_auth::builder_ext::AuthorizerExt;
 use biscuit_auth::macros::{authorizer, authorizer_merge, biscuit, fact, rule};
-use biscuit_auth::{AuthorizerLimits, Biscuit, KeyPair, PrivateKey};
+use biscuit_auth::{AuthorizerLimits, Biscuit, PrivateKey};
 use chrono::{DateTime, Utc};
 use paperclip::v2::schema::TypedData;
 use serde::Serialize;
@@ -346,7 +346,6 @@ pub fn create_user_access_token(
     last_name: &str,
     roles: Vec<(Uuid, String)>,
 ) -> Result<RootToken, biscuit_auth::error::Token> {
-    let keypair = KeyPair::from(private_key);
     let created_at = SystemTime::now();
     let expired_at = created_at + USER_ACCESS_TOKEN_EXPIRATION;
 
@@ -369,7 +368,7 @@ pub fn create_user_access_token(
         for (organization_id, role) in roles {
             biscuit = biscuit.fact(fact!("organization_role({organization_id}, {role})"))?;
         }
-        biscuit.build(&keypair)?
+        biscuit.build(private_key)?
     };
     let serialized_biscuit = biscuit.to_base64()?;
     let revocation_id = biscuit
@@ -395,7 +394,6 @@ pub fn create_refresh_token(
     session_id: Uuid,
     user_id: Uuid,
 ) -> Result<RootToken, biscuit_auth::error::Token> {
-    let keypair = KeyPair::from(private_key);
     let created_at = SystemTime::now();
     let expired_at = created_at + REFRESH_TOKEN_EXPIRATION;
 
@@ -411,7 +409,7 @@ pub fn create_refresh_token(
             check if time($t), $t < {expired_at};
         "#,
     )
-    .build(&keypair)?;
+    .build(private_key)?;
     let serialized_biscuit = biscuit.to_base64()?;
     let revocation_id = biscuit
         .revocation_identifiers()
@@ -434,7 +432,6 @@ pub fn create_service_access_token(
     token_id: Uuid,
     organization_id: Uuid,
 ) -> Result<RootToken, biscuit_auth::error::Token> {
-    let keypair = KeyPair::from(private_key);
     let created_at = SystemTime::now();
 
     let biscuit = biscuit!(
@@ -446,7 +443,7 @@ pub fn create_service_access_token(
             organization_id({organization_id});
         "#,
     )
-    .build(&keypair)?;
+    .build(private_key)?;
     let serialized_biscuit = biscuit.to_base64()?;
     let revocation_id = biscuit
         .revocation_identifiers()
@@ -511,7 +508,6 @@ pub fn create_email_verification_token(
     private_key: &PrivateKey,
     user_id: Uuid,
 ) -> Result<RootToken, biscuit_auth::error::Token> {
-    let keypair = KeyPair::from(private_key);
     let created_at = SystemTime::now();
 
     let expired_at = created_at + EMAIL_VERIFICATION_TOKEN_EXPIRATION;
@@ -525,7 +521,7 @@ pub fn create_email_verification_token(
             expired_at({expired_at});
         "#,
     )
-    .build(&keypair)?;
+    .build(private_key)?;
     let serialized_biscuit = biscuit.to_base64()?;
     let revocation_id = biscuit
         .revocation_identifiers()
@@ -555,7 +551,6 @@ pub fn create_reactivation_unsubscribe_token(
     private_key: &PrivateKey,
     user_id: Uuid,
 ) -> Result<RootToken, biscuit_auth::error::Token> {
-    let keypair = KeyPair::from(private_key);
     let created_at = SystemTime::now();
     let expired_at = created_at + REACTIVATION_UNSUBSCRIBE_TOKEN_EXPIRATION;
 
@@ -568,7 +563,7 @@ pub fn create_reactivation_unsubscribe_token(
             expired_at({expired_at});
         "#,
     )
-    .build(&keypair)?;
+    .build(private_key)?;
     let serialized_biscuit = biscuit.to_base64()?;
     let revocation_id = biscuit
         .revocation_identifiers()
@@ -601,7 +596,6 @@ pub fn create_reset_password_token(
     user_id: Uuid,
     nonce: Uuid,
 ) -> Result<RootToken, biscuit_auth::error::Token> {
-    let keypair = KeyPair::from(private_key);
     let created_at = SystemTime::now();
     let expired_at = created_at + RESET_PASSWORD_TOKEN_EXPIRATION;
 
@@ -615,7 +609,7 @@ pub fn create_reset_password_token(
             expired_at({expired_at});
         "#,
     )
-    .build(&keypair)?;
+    .build(private_key)?;
     let serialized_biscuit = biscuit.to_base64()?;
     let revocation_id = biscuit
         .revocation_identifiers()
@@ -634,7 +628,6 @@ pub fn create_reset_password_token(
 pub fn create_master_access_token(
     private_key: &PrivateKey,
 ) -> Result<Biscuit, biscuit_auth::error::Token> {
-    let keypair = KeyPair::from(private_key);
     let created_at = SystemTime::now();
 
     let biscuit = biscuit!(
@@ -643,7 +636,7 @@ pub fn create_master_access_token(
             created_at({created_at});
         "#,
     )
-    .build(&keypair)?;
+    .build(private_key)?;
 
     Ok(biscuit)
 }
@@ -1681,11 +1674,11 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn service_access_token_authorization_root_token() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         assert_eq!(
             dbg!(authorize(
@@ -1704,11 +1697,11 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn service_access_token_authorization_expiration() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         let not_yet_expired_biscuit = biscuit
             .append(
@@ -1748,11 +1741,11 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn service_access_token_authorization_wrong_organization() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         let other_organization_id = Uuid::new_v4();
         assert!(
@@ -1773,11 +1766,11 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn authorizer_timeout_is_classified_as_transient() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         // A 0 ms budget forces the datalog evaluation to run out of wall-clock
         // time, reproducing what happens to the authorizer under saturation.
@@ -1801,12 +1794,12 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn genuine_denial_is_not_classified_as_transient() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let other_organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         let err = authorize(
             &biscuit,
@@ -1828,11 +1821,11 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn authorize_for_organization_timeout_maps_to_service_unavailable() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         let problem = authorize_for_organization(
             &biscuit,
@@ -1853,12 +1846,12 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn authorize_for_organization_denial_maps_to_forbidden() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let other_organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         let problem = authorize_for_organization(
             &biscuit,
@@ -1881,11 +1874,11 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn authorize_only_user_rejects_service_token_with_forbidden() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         let problem = authorize_only_user(
             &biscuit,
@@ -1909,7 +1902,7 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn application_secret_access_token_survives_slow_request() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let organization_id = Uuid::new_v4();
         let application_id = Uuid::new_v4();
         let other_application_id = Uuid::new_v4();
@@ -1918,7 +1911,7 @@ mod tests {
         };
 
         let built_seconds_ago = create_application_secret_access_token(
-            &keypair.private(),
+            &private_key,
             organization_id,
             application_id,
             SystemTime::now() - Duration::from_secs(5),
@@ -1936,7 +1929,7 @@ mod tests {
         );
 
         let outlived = create_application_secret_access_token(
-            &keypair.private(),
+            &private_key,
             organization_id,
             application_id,
             SystemTime::now() - APPLICATION_SECRET_BISCUIT_LIFETIME - Duration::from_secs(1),
@@ -1956,7 +1949,7 @@ mod tests {
         );
 
         let fresh = create_application_secret_access_token(
-            &keypair.private(),
+            &private_key,
             organization_id,
             application_id,
             SystemTime::now(),
@@ -1979,12 +1972,12 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn service_access_token_authorization_application() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let application_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         let application_restricted_biscuit = biscuit
             .append(block!("check if application_id({application_id})"))
@@ -2046,11 +2039,11 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn service_access_token_authorization_no_organization_id() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_service_access_token(&keypair.private(), token_id, organization_id).unwrap();
+            create_service_access_token(&private_key, token_id, organization_id).unwrap();
 
         assert!(
             dbg!(authorize(
@@ -2077,14 +2070,14 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn user_access_token_authorization_editor() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let user_id = Uuid::new_v4();
         let session_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let roles = vec![(organization_id, "editor".to_owned())];
         let RootToken { biscuit, .. } = create_user_access_token(
-            &keypair.private(),
+            &private_key,
             token_id,
             session_id,
             user_id,
@@ -2117,7 +2110,7 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn user_access_token_authorization_roles() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let user_id = Uuid::new_v4();
         let session_id = Uuid::new_v4();
@@ -2129,7 +2122,7 @@ mod tests {
             (organization_id2, "viewer".to_owned()),
         ];
         let RootToken { biscuit, .. } = create_user_access_token(
-            &keypair.private(),
+            &private_key,
             token_id,
             session_id,
             user_id,
@@ -2211,12 +2204,12 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn refresh_token_authorization() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let session_id = Uuid::new_v4();
         let user_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_refresh_token(&keypair.private(), token_id, session_id, user_id).unwrap();
+            create_refresh_token(&private_key, token_id, session_id, user_id).unwrap();
 
         let rt = dbg!(authorize_refresh_token(&biscuit, MAX_DURATION_TIME)).unwrap();
 
@@ -2228,12 +2221,12 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn refreshh_token_authorization_expiration() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let session_id = Uuid::new_v4();
         let user_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_refresh_token(&keypair.private(), token_id, session_id, user_id).unwrap();
+            create_refresh_token(&private_key, token_id, session_id, user_id).unwrap();
 
         let not_yet_expired_biscuit = biscuit
             .append(
@@ -2262,12 +2255,12 @@ mod tests {
     /// session is over": the token is untouched, only the instance was busy.
     #[test]
     fn refresh_token_timeout_maps_to_service_unavailable() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let session_id = Uuid::new_v4();
         let user_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_refresh_token(&keypair.private(), token_id, session_id, user_id).unwrap();
+            create_refresh_token(&private_key, token_id, session_id, user_id).unwrap();
 
         let problem = authorize_refresh_token(&biscuit, Duration::ZERO)
             .expect_err("a 0ms authorizer budget must time out");
@@ -2282,12 +2275,12 @@ mod tests {
     /// 503 above cannot be reached by simply presenting a dead token.
     #[test]
     fn expired_refresh_token_stays_an_auth_failure() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let token_id = Uuid::new_v4();
         let session_id = Uuid::new_v4();
         let user_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_refresh_token(&keypair.private(), token_id, session_id, user_id).unwrap();
+            create_refresh_token(&private_key, token_id, session_id, user_id).unwrap();
 
         let expired_biscuit = biscuit
             .append(
@@ -2307,10 +2300,10 @@ mod tests {
 
     #[test]
     fn email_verification_token_is_valid_and_expires_in_24h() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let user_id = Uuid::new_v4();
 
-        let token = create_email_verification_token(&keypair.private(), user_id).unwrap();
+        let token = create_email_verification_token(&private_key, user_id).unwrap();
 
         // The token now stays usable far beyond the old short window: ~24h out,
         // so an email read a few hours late still leads to a usable account.
@@ -2334,10 +2327,10 @@ mod tests {
         // lifetime the token must stop authorizing, so it can never mint a
         // session. Covers actual expiry, as opposed to replaying a token that is
         // still within its window.
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let user_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_email_verification_token(&keypair.private(), user_id).unwrap();
+            create_email_verification_token(&private_key, user_id).unwrap();
 
         let not_yet_expired_biscuit = biscuit
             .append(
@@ -2359,10 +2352,10 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn reactivation_unsubscribe_token_authorization() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let user_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_reactivation_unsubscribe_token(&keypair.private(), user_id).unwrap();
+            create_reactivation_unsubscribe_token(&private_key, user_id).unwrap();
 
         assert_eq!(
             dbg!(authorize_reactivation_unsubscribe(&biscuit)),
@@ -2376,11 +2369,11 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn reactivation_unsubscribe_token_grants_nothing_else() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let user_id = Uuid::new_v4();
         let organization_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_reactivation_unsubscribe_token(&keypair.private(), user_id).unwrap();
+            create_reactivation_unsubscribe_token(&private_key, user_id).unwrap();
 
         assert!(dbg!(authorize_reset_password(&biscuit)).is_err());
         assert!(dbg!(authorize_email_verification(&biscuit)).is_err());
@@ -2407,7 +2400,6 @@ mod tests {
         nonce: Uuid,
         expired_at: SystemTime,
     ) -> Biscuit {
-        let keypair = KeyPair::from(private_key);
         let created_at = SystemTime::now();
 
         biscuit!(
@@ -2420,7 +2412,7 @@ mod tests {
                 expired_at({expired_at});
             "#,
         )
-        .build(&keypair)
+        .build(private_key)
         .unwrap()
     }
 
@@ -2432,11 +2424,11 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn reset_password_token_authorization() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let user_id = Uuid::new_v4();
         let nonce = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_reset_password_token(&keypair.private(), user_id, nonce).unwrap();
+            create_reset_password_token(&private_key, user_id, nonce).unwrap();
 
         assert_eq!(
             dbg!(authorize_reset_password(&biscuit)),
@@ -2451,7 +2443,7 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn a_reset_password_token_of_the_superseded_version_is_refused() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let user_id = Uuid::new_v4();
         let created_at = SystemTime::now();
         let expired_at = created_at + Duration::from_secs(60 * 30);
@@ -2465,7 +2457,7 @@ mod tests {
                 expired_at({expired_at});
             "#,
         )
-        .build(&KeyPair::from(&keypair.private()))
+        .build(&private_key)
         .unwrap();
 
         assert!(dbg!(authorize_reset_password(&superseded)).is_err());
@@ -2478,19 +2470,19 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn reset_password_token_authorization_expiration() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let user_id = Uuid::new_v4();
         let nonce = Uuid::new_v4();
 
         let live = forge_reset_password_token(
-            &keypair.private(),
+            &private_key,
             2,
             user_id,
             nonce,
             SystemTime::now() + Duration::from_secs(60),
         );
         let expired = forge_reset_password_token(
-            &keypair.private(),
+            &private_key,
             2,
             user_id,
             nonce,
@@ -2528,14 +2520,14 @@ mod tests {
             raw_other_user_id in any::<u128>(),
             raw_other_nonce in any::<u128>(),
         ) {
-            let keypair = KeyPair::new();
+            let private_key = PrivateKey::new();
             let user_id = Uuid::from_u128(raw_user_id);
             let nonce = Uuid::from_u128(raw_nonce);
             let other_user_id = Uuid::from_u128(raw_other_user_id);
             let other_nonce = Uuid::from_u128(raw_other_nonce);
 
             let RootToken { biscuit, .. } =
-                create_reset_password_token(&keypair.private(), user_id, nonce).unwrap();
+                create_reset_password_token(&private_key, user_id, nonce).unwrap();
             let authorized = authorize_reset_password(&biscuit).unwrap();
 
             prop_assert_eq!(authorized.user_id, user_id);
@@ -2571,9 +2563,9 @@ mod tests {
             raw_user_id in any::<u128>(),
             raw_nonce in any::<u128>(),
         ) {
-            let keypair = KeyPair::new();
+            let private_key = PrivateKey::new();
             let forged = forge_reset_password_token(
-                &keypair.private(),
+                &private_key,
                 version,
                 Uuid::from_u128(raw_user_id),
                 Uuid::from_u128(raw_nonce),
@@ -2587,10 +2579,10 @@ mod tests {
     #[test_log::test]
     #[test_log(default_log_filter = "trace")]
     fn reactivation_unsubscribe_token_authorization_expiration() {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         let user_id = Uuid::new_v4();
         let RootToken { biscuit, .. } =
-            create_reactivation_unsubscribe_token(&keypair.private(), user_id).unwrap();
+            create_reactivation_unsubscribe_token(&private_key, user_id).unwrap();
 
         let not_yet_expired_biscuit = biscuit
             .append(

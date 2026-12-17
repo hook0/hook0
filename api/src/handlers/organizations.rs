@@ -899,8 +899,7 @@ mod quota_race_tests {
             .await
             .expect("open a wider pool on the test database");
 
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -998,8 +997,7 @@ mod quota_race_tests {
             .await
             .expect("open a wider pool on the test database");
 
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         // One organization already exists to the user's name, so a single further
@@ -1216,8 +1214,7 @@ mod role_revocation_tests {
     /// vector — must be refused once the role changes.
     #[sqlx::test]
     async fn demotion_revokes_the_members_in_flight_token(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         // An admin who performs the demotion, and the victim who gets demoted.
         // `edit_role` forbids acting on oneself, hence two distinct Editors.
@@ -1286,8 +1283,7 @@ mod role_revocation_tests {
     /// or any editor could log out anyone whose id they know.
     #[sqlx::test]
     async fn edit_role_on_a_non_member_is_refused_and_revokes_nothing(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let admin = seed_user(&pool).await;
         let org = seed_org(&pool, admin).await;
@@ -1338,8 +1334,7 @@ mod role_revocation_tests {
     /// organization must therefore be refused and leave that user's sessions alone.
     #[sqlx::test]
     async fn revoke_on_a_non_member_is_refused_and_revokes_nothing(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let admin = seed_user(&pool).await;
         let org = seed_org(&pool, admin).await;
@@ -1390,8 +1385,7 @@ mod role_revocation_tests {
     /// otherwise keep acting on the organization until the token expires.
     #[sqlx::test]
     async fn revoke_removes_the_member_and_their_in_flight_token(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let admin = seed_user(&pool).await;
         let org = seed_org(&pool, admin).await;
@@ -1512,8 +1506,7 @@ mod role_revocation_tests {
     /// instead of deadlocking.
     #[sqlx::test]
     async fn edit_role_racing_a_user_deletion_queues_behind_it(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let admin = seed_user(&pool).await;
         let org = seed_org(&pool, admin).await;
@@ -1544,8 +1537,7 @@ mod role_revocation_tests {
     /// of deadlocking.
     #[sqlx::test]
     async fn revoke_racing_a_user_deletion_queues_behind_it(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let admin = seed_user(&pool).await;
         let org = seed_org(&pool, admin).await;
@@ -1593,8 +1585,7 @@ mod same_day_deletion_tests {
     async fn a_free_organization_whose_applications_received_events_today_cannot_be_deleted(
         pool: PgPool,
     ) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;

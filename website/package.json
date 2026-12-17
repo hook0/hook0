@@ -53,6 +53,9 @@
     "@parcel/reporter-dev-server": "^2.16.4",
     "brace-expansion": "5.0.12",
     "nanoid": "^3.3.17",
-    "postcss-selector-parser": "^7.1.6"
+    "postcss-selector-parser": "^7.1.6",
+    "@mischnic/json-sourcemap": {
+      "@lezer/lr": "1.4.13"
+    }
   }
 }

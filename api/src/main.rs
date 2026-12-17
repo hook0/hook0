@@ -4,7 +4,7 @@ use aws_sdk_s3::Client;
 use aws_sdk_s3::config::retry::RetryConfig;
 use aws_sdk_s3::config::timeout::TimeoutConfig;
 use aws_sdk_s3::config::{AppName, Credentials, Region};
-use biscuit_auth::{KeyPair, PrivateKey};
+use biscuit_auth::PrivateKey;
 use clap::builder::{BoolValueParser, TypedValueParser};
 use clap::{ArgGroup, CommandFactory, Parser, ValueEnum, crate_name, crate_version};
 use ipnetwork::IpNetwork;
@@ -1830,10 +1830,10 @@ async fn main() -> anyhow::Result<()> {
             .await
             .map_err(|e| e.into())
     } else {
-        let keypair = KeyPair::new();
+        let private_key = PrivateKey::new();
         println!(
             "The BISCUIT_PRIVATE_KEY environnement variable is required for authentication and authorization. You can use this randomly generated value: {}",
-            keypair.private().to_bytes_hex()
+            private_key.to_bytes_hex()
         );
         std::process::exit(1);
     }

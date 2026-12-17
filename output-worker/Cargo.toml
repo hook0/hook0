@@ -15,10 +15,10 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
-aws-sdk-s3 = { version = "1.163.0", default-features = false, features = ["behavior-version-latest", "sigv4a", "http-1x", "default-https-client", "rt-tokio"] }
+aws-sdk-s3 = { version = "1.166.0", default-features = false, features = ["behavior-version-latest", "sigv4a", "http-1x", "default-https-client", "rt-tokio"] }
 base64 = "0.23.1"
-bytesize = "2.7.0"
-chrono = { version = "0.4.45", features = ["serde"] }
+bytesize = "2.9.0"
+chrono = { version = "0.4.46", features = ["serde"] }
 clap = { version = "4.6.10", features = ["derive", "env", "cargo", "wrap_help"] }
 futures = "0.3.34"
 hex = "0.4.3"
@@ -27,9 +27,9 @@ hmac = "0.13.0"
 hook0-protobuf = { path = "../protobuf", version = "0.1.0" }
 hook0-sentry-integration = { path = "../sentry-integration", version = "0.1.0" }
 humantime = "2.4.0"
-itertools = "0.15.0"
+itertools = "0.16.0"
 thousands = "0.2.0"
-tracing = "0.1.44"
+tracing = "0.1.45"
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
 opentelemetry-otlp = { workspace = true }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs", "rt-tokio"] }
@@ -38,19 +38,19 @@ papaya = "0.2.5"
 pulsar = { version = "6.9.1", default-features = false, features = ["tokio-rustls-runtime"] }
 rand = "0.10"
 reqwest = { version = "0.13.5", features = ["hickory-dns", "json", "stream"] }
-rustls = { version = "0.23.48", default-features = false, features = ["std", "tls12", "logging", "prefer-post-quantum"] }
-serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12", "logging", "prefer-post-quantum"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros", "uuid", "chrono", "json"] }
 strum = { version = "0.28.0", features = ["derive"] }
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "signal", "io-util"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "time", "signal", "io-util"] }
 tokio-util = { version = "0.7.20", features = ["rt", "io"] }
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4", "v7"] }
 
 [dev-dependencies]
 proptest = "1"
-tokio = { version = "1.54.1", features = ["net"] }
-tracing-subscriber = "0.3.23"
+tokio = { version = "1.54.2", features = ["net"] }
+tracing-subscriber = "0.3.24"

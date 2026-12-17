@@ -1940,8 +1940,7 @@ mod password_policy_tests {
     /// still pass.
     #[sqlx::test]
     async fn changing_to_the_account_email_address_is_refused(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -1969,8 +1968,7 @@ mod password_policy_tests {
 
     #[sqlx::test]
     async fn changing_to_a_common_password_is_refused(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -1989,8 +1987,7 @@ mod password_policy_tests {
     /// pass every test above.
     #[sqlx::test]
     async fn changing_to_a_strong_password_replaces_the_stored_hash(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -2029,8 +2026,7 @@ mod password_policy_tests {
     /// refuses and writes anyway would pass on the status alone.
     #[sqlx::test]
     async fn changing_the_password_with_a_wrong_current_one_is_refused(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -2070,8 +2066,7 @@ mod password_policy_tests {
     /// must not reach the write either.
     #[sqlx::test]
     async fn changing_the_password_without_presenting_the_current_one_is_refused(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -2107,8 +2102,7 @@ mod password_policy_tests {
     /// to compare against.
     #[sqlx::test]
     async fn an_empty_current_password_never_reaches_the_write(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -2274,14 +2268,10 @@ mod resend_verification_email_tests {
         smtp_connection_url: &str,
         email: &str,
     ) -> actix_web::dev::ServiceResponse {
-        let keypair = biscuit_auth::KeyPair::new();
-        let state = test_state_with_smtp(
-            pool.clone(),
-            keypair.private().clone(),
-            None,
-            smtp_connection_url,
-        )
-        .await;
+        let private_key = biscuit_auth::PrivateKey::new();
+        let state =
+            test_state_with_smtp(pool.clone(), private_key.clone(), None, smtp_connection_url)
+                .await;
         let app = test::init_service(
             App::new().app_data(web::Data::new(state)).service(
                 web::scope("/api/v1").service(
@@ -2678,11 +2668,11 @@ mod verify_email_single_use_tests {
     /// `email_verified_at`.
     #[sqlx::test]
     async fn verification_token_stays_single_use_within_its_24h_ttl(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
+        let private_key = biscuit_auth::PrivateKey::new();
         let email = format!("verify-once-{}@example.com", Uuid::new_v4());
         let user_id = seed_unverified_user(&pool, &email).await;
 
-        let token = create_email_verification_token(&keypair.private(), user_id)
+        let token = create_email_verification_token(&private_key, user_id)
             .expect("create verification token")
             .serialized_biscuit;
 
@@ -2692,7 +2682,7 @@ mod verify_email_single_use_tests {
         );
 
         // First use: verifies the account and opens a session.
-        let first = verify(&pool, &keypair.private(), &token).await;
+        let first = verify(&pool, &private_key, &token).await;
         assert_eq!(
             first.status(),
             StatusCode::CREATED,
@@ -2704,7 +2694,7 @@ mod verify_email_single_use_tests {
 
         // Second use of the SAME, still-valid token: must be rejected and change
         // nothing.
-        let second = verify(&pool, &keypair.private(), &token).await;
+        let second = verify(&pool, &private_key, &token).await;
         assert_ne!(
             second.status(),
             StatusCode::CREATED,
@@ -2725,10 +2715,10 @@ mod verify_email_single_use_tests {
     /// same link still works once the lock is free.
     #[sqlx::test]
     async fn a_verification_that_cannot_open_a_session_leaves_the_link_usable(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
+        let private_key = biscuit_auth::PrivateKey::new();
         let email = format!("verify-retry-{}@example.com", Uuid::new_v4());
         let user_id = seed_unverified_user(&pool, &email).await;
-        let token = create_email_verification_token(&keypair.private(), user_id)
+        let token = create_email_verification_token(&private_key, user_id)
             .expect("create verification token")
             .serialized_biscuit;
 
@@ -2741,7 +2731,7 @@ mod verify_email_single_use_tests {
         // fails the test instead of hanging it.
         let first = tokio::time::timeout(
             crate::quotas::LOCK_TIMEOUT * 4,
-            verify(&pool, &keypair.private(), &token),
+            verify(&pool, &private_key, &token),
         )
         .await
         .expect("the verification must give up on the lock past LOCK_TIMEOUT");
@@ -2757,7 +2747,7 @@ mod verify_email_single_use_tests {
 
         holder.rollback().await.expect("release the session lock");
 
-        let retry = verify(&pool, &keypair.private(), &token).await;
+        let retry = verify(&pool, &private_key, &token).await;
         assert_eq!(
             retry.status(),
             StatusCode::CREATED,
@@ -2780,10 +2770,10 @@ mod verify_email_single_use_tests {
     /// real constraint violation.
     #[sqlx::test]
     async fn a_verification_whose_session_insert_fails_leaves_the_link_usable(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
+        let private_key = biscuit_auth::PrivateKey::new();
         let email = format!("verify-insert-fails-{}@example.com", Uuid::new_v4());
         let user_id = seed_unverified_user(&pool, &email).await;
-        let token = create_email_verification_token(&keypair.private(), user_id)
+        let token = create_email_verification_token(&private_key, user_id)
             .expect("create verification token")
             .serialized_biscuit;
 
@@ -2794,7 +2784,7 @@ mod verify_email_single_use_tests {
         .await
         .expect("make the session's tokens impossible to insert");
 
-        let first = verify(&pool, &keypair.private(), &token).await;
+        let first = verify(&pool, &private_key, &token).await;
         assert_eq!(
             first.status(),
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -2810,7 +2800,7 @@ mod verify_email_single_use_tests {
             .await
             .expect("let the session's tokens be inserted again");
 
-        let retry = verify(&pool, &keypair.private(), &token).await;
+        let retry = verify(&pool, &private_key, &token).await;
         assert_eq!(
             retry.status(),
             StatusCode::CREATED,
@@ -2865,8 +2855,7 @@ mod auto_login_after_verify_tests {
     /// middleware against real Postgres.
     #[sqlx::test]
     async fn verifying_email_opens_a_session_and_authorizes_api_without_relogin(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let state = test_state(pool.clone(), private_key.clone(), None).await;
 
         let user_id = seed_unverified_user(&pool).await;
@@ -3185,14 +3174,10 @@ mod begin_reset_password_tests {
         smtp_connection_url: &str,
         email: &str,
     ) -> actix_web::dev::ServiceResponse {
-        let keypair = biscuit_auth::KeyPair::new();
-        let state = test_state_with_smtp(
-            pool.clone(),
-            keypair.private().clone(),
-            None,
-            smtp_connection_url,
-        )
-        .await;
+        let private_key = biscuit_auth::PrivateKey::new();
+        let state =
+            test_state_with_smtp(pool.clone(), private_key.clone(), None, smtp_connection_url)
+                .await;
         let app = test::init_service(
             App::new().app_data(web::Data::new(state)).service(
                 web::scope("/api/v1").service(
@@ -3848,8 +3833,7 @@ mod password_reset_link_tests {
     /// still holds.
     #[sqlx::test]
     async fn a_reset_link_stops_working_once_it_has_been_used(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let smtp = FakeSmtp::start();
 
         let user_id = seed_account(&pool).await;
@@ -3890,8 +3874,7 @@ mod password_reset_link_tests {
     async fn a_link_from_before_the_nonce_guard_reads_as_a_dead_link(pool: PgPool) {
         use std::time::{Duration, SystemTime};
 
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let smtp = FakeSmtp::start();
 
         let user_id = seed_account(&pool).await;
@@ -3906,7 +3889,7 @@ mod password_reset_link_tests {
                 expired_at({expired_at});
             "#,
         )
-        .build(&biscuit_auth::KeyPair::from(&private_key))
+        .build(&private_key)
         .expect("mint a link of the superseded version")
         .to_base64()
         .expect("serialize the superseded link");
@@ -3945,8 +3928,7 @@ mod password_reset_link_tests {
     /// nothing by asking again. Issuing retires.
     #[sqlx::test]
     async fn issuing_a_new_link_retires_the_previous_one(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let smtp = FakeSmtp::start();
 
         let user_id = seed_account(&pool).await;
@@ -3997,8 +3979,7 @@ mod password_reset_link_tests {
     /// link outstanding for the account.
     #[sqlx::test]
     async fn changing_the_password_retires_a_pending_link(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let smtp = FakeSmtp::start();
 
         let user_id = seed_account(&pool).await;
@@ -4045,8 +4026,7 @@ mod password_reset_link_tests {
     /// to be the one that call carried.
     #[sqlx::test]
     async fn two_concurrent_uses_of_the_same_link_set_exactly_one_password(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let smtp = FakeSmtp::start();
 
         let user_id = seed_account(&pool).await;
@@ -4136,8 +4116,7 @@ mod password_reset_link_tests {
                 .expect("generate a sequence of steps")
                 .current();
 
-            let keypair = biscuit_auth::KeyPair::new();
-            let private_key = keypair.private();
+            let private_key = biscuit_auth::PrivateKey::new();
             let smtp = FakeSmtp::start();
             let user_id = seed_account(&pool).await;
             let email = account_email(&pool, user_id).await;
@@ -4351,7 +4330,7 @@ mod refresh_rotation_tests {
     /// holds. That replay must succeed, and the pair it returns must work too.
     #[sqlx::test]
     async fn a_refresh_whose_response_was_lost_can_be_replayed(pool: PgPool) {
-        let private_key = biscuit_auth::KeyPair::new().private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         let (refresh_token, _) = issue_refresh_token(&pool, &private_key, user).await;
         let app = init_api!(pool, private_key);
@@ -4381,7 +4360,7 @@ mod refresh_rotation_tests {
     /// `REFRESH_TOKEN_REUSE_GRACE`, and replaying the token does not push it back.
     #[sqlx::test]
     async fn the_reuse_window_opens_at_first_use_and_never_grows(pool: PgPool) {
-        let private_key = biscuit_auth::KeyPair::new().private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         let (refresh_token, token_id) = issue_refresh_token(&pool, &private_key, user).await;
         let app = init_api!(pool, private_key);
@@ -4409,7 +4388,7 @@ mod refresh_rotation_tests {
     /// token that was just rotated must not outlive an explicit logout.
     #[sqlx::test]
     async fn logging_out_revokes_a_token_still_inside_its_window(pool: PgPool) {
-        let private_key = biscuit_auth::KeyPair::new().private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         let (refresh_token, _) = issue_refresh_token(&pool, &private_key, user).await;
         let app = init_api!(pool, private_key);
@@ -4559,7 +4538,7 @@ mod refresh_rotation_tests {
     /// can no longer be exchanged, even though the middleware found it usable.
     #[sqlx::test]
     async fn a_refresh_ordered_after_a_revocation_is_refused(pool: PgPool) {
-        let private_key = biscuit_auth::KeyPair::new().private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         let (refresh_token, _) = issue_refresh_token(&pool, &private_key, user).await;
         let app = init_api!(pool, private_key);
@@ -4601,7 +4580,7 @@ mod refresh_rotation_tests {
     /// account's.
     #[sqlx::test]
     async fn a_login_ordered_after_a_password_replacement_is_refused(pool: PgPool) {
-        let private_key = biscuit_auth::KeyPair::new().private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         set_password(&pool, user, CURRENT_PASSWORD).await;
         let email: String = sqlx::query_scalar("SELECT email FROM iam.user WHERE user__id = $1")
@@ -4702,7 +4681,7 @@ mod refresh_rotation_tests {
     /// left alone.
     #[sqlx::test]
     async fn a_logout_ordered_after_a_mint_expires_its_tokens(pool: PgPool) {
-        let private_key = biscuit_auth::KeyPair::new().private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         let session_id = Uuid::new_v4();
         let access_token = issue_access_token(&pool, &private_key, user, session_id).await;
@@ -4752,7 +4731,7 @@ mod refresh_rotation_tests {
     /// with every other session of the account.
     #[sqlx::test]
     async fn a_password_change_ordered_after_a_mint_expires_its_tokens(pool: PgPool) {
-        let private_key = biscuit_auth::KeyPair::new().private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         set_password(&pool, user, CURRENT_PASSWORD).await;
         let access_token = issue_access_token(&pool, &private_key, user, Uuid::new_v4()).await;
@@ -4806,7 +4785,7 @@ mod refresh_rotation_tests {
     /// it must not overwrite the one the reset set.
     #[sqlx::test]
     async fn a_password_change_ordered_after_a_password_replacement_is_refused(pool: PgPool) {
-        let private_key = biscuit_auth::KeyPair::new().private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         set_password(&pool, user, CURRENT_PASSWORD).await;
         let access_token = issue_access_token(&pool, &private_key, user, Uuid::new_v4()).await;
@@ -4877,7 +4856,7 @@ mod refresh_rotation_tests {
     /// window instead of one of them failing on a lock conflict.
     #[sqlx::test]
     async fn two_concurrent_refreshes_of_one_token_both_succeed(pool: PgPool) {
-        let private_key = biscuit_auth::KeyPair::new().private();
+        let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         let (refresh_token, _) = issue_refresh_token(&pool, &private_key, user).await;
         let app = init_api!(pool, private_key);

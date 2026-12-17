@@ -729,8 +729,7 @@ mod pagination_tests {
     /// exactly once, which requires the ORDER BY and the cursor to agree on `request_attempt__id`.
     #[sqlx::test]
     async fn pages_return_each_request_attempt_once_when_creation_dates_are_equal(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;

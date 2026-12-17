@@ -14,16 +14,16 @@ release = true
 publish = false
 
 [dependencies]
-actix-cors = "0.7.2"
-actix-files = "0.7.6"
+actix-cors = "0.7.4"
+actix-files = "0.7.8"
 actix-governor = "0.10.0"
-actix-web = "4.21.0"
+actix-web = "4.24.0"
 anyhow = "1.0.105"
 argon2 = "0.6.0"
-aws-sdk-s3 = { version = "1.163.0", default-features = false, features = ["behavior-version-latest", "sigv4a", "http-1x", "default-https-client", "rt-tokio"] }
+aws-sdk-s3 = { version = "1.166.0", default-features = false, features = ["behavior-version-latest", "sigv4a", "http-1x", "default-https-client", "rt-tokio"] }
 base64 = "0.23.1"
-biscuit-auth = { version = "6.0.0", features = ["uuid"] }
-chrono = { version = "0.4.45", features = ["serde"] }
+biscuit-auth = { version = "7.0.0", features = ["uuid"] }
+chrono = { version = "0.4.46", features = ["serde"] }
 clap = { version = "4.6.10", features = ["derive", "env", "cargo", "wrap_help"] }
 derive_more = { version = "2.1.1", features = ["into"] }
 futures-util = "0.3.34"
@@ -35,9 +35,9 @@ http-api-problem = { version = "0.60.0", features = ["actix-web"] }
 http-serde = "2.1.1"
 humantime = "2.4.0"
 ipnetwork = "0.21.1"
-lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "pool", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "pool", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 thousands = "0.2.0"
-tracing = "0.1.44"
+tracing = "0.1.45"
 tracing-actix-web = "0.7.26"
 mrml = "7.0.0"
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
@@ -48,28 +48,28 @@ paperclip = { version = "0.9.7", default-features = false, features = ["actix4",
 pulsar = { version = "6.9.1", default-features = false, features = ["tokio-rustls-runtime"] }
 regex = "1.13.2"
 reqwest = { version = "0.13.5", features = ["hickory-dns", "form", "json"] }
-rustls = { version = "0.23.48", default-features = false, features = ["std", "tls12", "logging", "prefer-post-quantum"] }
+rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12", "logging", "prefer-post-quantum"] }
 sentry-actix = "0.49.6"
-serde = "1.0.229"
-serde_json = "1.0.154"
+serde = "1.0.230"
+serde_json = "1.0.157"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros", "uuid", "chrono", "json", "ipnetwork", "migrate"] }
 strum = { version = "0.28.0", features = ["derive"] }
 subtle = "2.6.1"
 thiserror = "2.0.21"
-tokio = { version = "1.54.1" }
+tokio = { version = "1.54.2" }
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["serde", "v4", "v7"] }
 validator = { version = "0.21.0", features = ["derive"] }
 
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
-jemalloc_pprof = { version = "0.9.0", features = ["symbolize"], optional = true }
+jemalloc_pprof = { version = "0.10.0", features = ["symbolize"], optional = true }
 pprof = { version = "0.15.0", features = ["protobuf-codec"], optional = true }
-tikv-jemallocator = { version = "0.7.0", optional = true }
+tikv-jemallocator = { version = "0.8.0", optional = true }
 
 [dev-dependencies]
 # actix-web's own HTTP request type, needed only to name the service bound in
 # integration tests that drive the app through `test::init_service`.
-actix-http = "3.22.3"
+actix-http = "3.23.1"
 insta = { version = "1.49", features = ["json"] }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["metrics", "testing"] }
 proptest = "1"

@@ -428,7 +428,7 @@ fn unsubscribe_url(
 mod tests {
     use super::*;
     use crate::google_ads::test_support::{failing_mailer, seed_event, seed_org, seed_user};
-    use biscuit_auth::{Biscuit, KeyPair};
+    use biscuit_auth::Biscuit;
 
     /// Move a user's sign-up date `days` into the past so age thresholds unlock.
     async fn backdate_signup(pool: &PgPool, user: Uuid, days: i32) {
@@ -501,7 +501,7 @@ mod tests {
             discord_url: Url::parse("https://www.hook0.com/community").expect("discord url"),
             max_per_step_per_run,
             app_url: Url::parse("https://app.hook0.com/").expect("app url"),
-            biscuit_private_key: KeyPair::new().private(),
+            biscuit_private_key: PrivateKey::new(),
         }
     }
 

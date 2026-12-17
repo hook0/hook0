@@ -6,4 +6,4 @@ publish = false
 
 [dependencies]
 toml = "1.2"
-walkdir = "2"
+walkdir = "3"

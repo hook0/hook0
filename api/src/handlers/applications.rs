@@ -577,8 +577,7 @@ mod default_secret_tests {
     /// real Postgres, with no mocking.
     #[sqlx::test]
     async fn creating_an_application_provisions_a_usable_default_secret(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -681,8 +680,7 @@ mod default_secret_tests {
         .await
         .expect("make the provisioned secret impossible to insert");
 
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -726,8 +724,7 @@ mod default_secret_tests {
     /// radius to measure here, and this test would still pass.
     #[sqlx::test]
     async fn the_default_secret_is_confined_to_its_own_application(pool: PgPool) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -825,8 +822,7 @@ mod quota_race_tests {
             .await
             .expect("open a wider pool on the test database");
 
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
@@ -922,8 +918,7 @@ mod cancel_pending_request_attempts_tests {
     async fn deleting_an_application_fails_its_paused_and_unpaused_pending_request_attempts(
         pool: PgPool,
     ) {
-        let keypair = biscuit_auth::KeyPair::new();
-        let private_key = keypair.private();
+        let private_key = biscuit_auth::PrivateKey::new();
 
         let user = seed_user(&pool).await;
         let org = seed_org(&pool, user).await;
