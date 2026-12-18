@@ -269,6 +269,11 @@ export async function getVerificationTokenFromMailpit(
  *
  * Note: The token in text emails may span multiple lines, so we need to
  * remove line breaks before extracting.
+ *
+ * The link is a form-urlencoded query, so the token's base64 padding arrives as
+ * `%3D`. It is decoded here the way the browser decodes it for the reset page:
+ * cutting it off at the `%` hands the API an unpadded token, which it refuses
+ * as a dead link.
  */
 export async function getPasswordResetTokenFromMailpit(
   request: APIRequestContext,
@@ -306,9 +311,9 @@ export async function getPasswordResetTokenFromMailpit(
             // Remove line breaks to handle multi-line tokens
             const cleanedContent = content.replace(/[\r\n]+/g, "");
 
-            const tokenMatch = cleanedContent.match(/reset-password\?token=([A-Za-z0-9_\-+/=]+)/i);
+            const tokenMatch = cleanedContent.match(/reset-password\?token=([A-Za-z0-9_\-+/=%]+)/i);
             if (tokenMatch) {
-              return tokenMatch[1];
+              return decodeURIComponent(tokenMatch[1]);
             }
           }
         }

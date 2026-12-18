@@ -48,43 +48,11 @@ to a maintained YAML crate or is replaced.
 # and hyper-rustls 0.24 back for the whole workspace, along with the rustls advisories that have
 # no 0.21.x fix (RUSTSEC-2026-0346, -0349).
 
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0387"
-ignoreUntil = "2026-12-31T00:00:00Z"
-reason = """
-crypto-bigint 0.5.5 (constant-time timing variability, fixed in 0.7.6) is the
-copy pinned by elliptic-curve 0.13 / p256 0.13 (biscuit-auth) and by aws-sigv4
-(sigv4a). No 0.5.x or 0.7.x release is semver-compatible with those parents, so
-the fix is not reachable by a lockfile bump. The 0.7.x copy in Cargo.lock is
-already on 0.7.6. Biscuit keys are Ed25519 (api/src/main.rs), so the p256 path is
-never exercised for signing; sigv4a only signs outgoing S3 requests with no
-attacker-observable timing channel. Drop this entry once biscuit-auth and the
-AWS SDK move to elliptic-curve 0.14 / a patched crypto-bigint.
-"""
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0620"
-ignoreUntil = "2026-12-31T00:00:00Z"
-reason = """
-curve25519-dalek 4.1.3: the AVX-512 IFMA backend can return wrong scalar multiplications on
-attacker-chosen Edwards/Ristretto points. Through ed25519-dalek, the worst case is a valid signature
-under an attacker-chosen public key being reported as invalid: a false negative, not a forgery.
-
-The fix is 5.1.0 and no 4.x release carries it. The copy is pinned by ed25519-dalek 2.2.0, which
-biscuit-auth 6.0.0 requires; ed25519-dalek 3 (the only line on curve25519-dalek 5) is accepted only
-by biscuit-auth 7.0.0-alpha, a pre-release of the auth core, so no lockfile bump reaches the fix.
-
-The affected code is not compiled into Hook0. On 4.0.0 - 4.1.3 the IFMA backend is built only by a
-nightly compiler (the crate's build script gates it on its `nightly` cfg), and is then picked at
-runtime on CPUs reporting avx512ifma and avx512vl. hook0-api and hook0-output-worker are built on
-stable rust:*-trixie images (RUST_VERSION in .gitlab-ci.yml and the Dockerfiles), with no
-rust-toolchain file and no RUSTFLAGS or target-cpu override, so the simd/serial backends are the
-only ones in the binary. If the build ever moves to nightly, set
-`--cfg curve25519_dalek_backend="serial"` or drop this entry and reassess first.
-
-Drop this entry once biscuit-auth 7 is stable and adopted; that move (p256 0.14) should also clear
-RUSTSEC-2026-0387 above. Verified 2026-11-30 against the advisory text and the lockfile.
-"""
+# RUSTSEC-2026-0387 (crypto-bigint 0.5.5) and RUSTSEC-2026-0620 (curve25519-dalek 4.1.3) are gone
+# with biscuit-auth 6, the move both entries were waiting on. biscuit-auth 7 brought ed25519-dalek 3
+# and elliptic-curve 0.14: Cargo.lock now holds curve25519-dalek 5.1.0 only, and crypto-bigint
+# 0.7.12 only, so neither vulnerable copy is left in any lockfile. osv-scanner reported both as
+# unused ignores on the first scan after the bump.
 
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0173"
@@ -253,26 +221,61 @@ test-exclude and nodemon allow minimatch 11 and the frontend lint toolchain has 
 Verified 2026-12-03 against the advisory text and the lockfiles.
 """
 
+# GHSA-mp7h-j8pr-w35w (vue-i18n) was a false positive held here until its OSV record bounded the
+# unpatched 7.x/8.x range. The record now does, and osv-scanner lists the entry as an unused ignore,
+# which is the drop condition the entry named. frontend/package.json still requires ^11.4.14.
+
 [[IgnoredVulns]]
-id = "GHSA-mp7h-j8pr-w35w"
-ignoreUntil = "2026-12-31T00:00:00Z"
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = "2027-03-31T00:00:00Z"
 reason = """
-False positive. vue-i18n prototype pollution through attacker-chosen locale names (`__proto__`,
-`constructor`) passed to the message/datetime/number-format setters and mergers, or as useI18n
-global options. The fix for 9.x-11.x is 11.4.14, and frontend/package-lock.json has 11.4.25, with
-frontend/package.json requiring ^11.4.14 so the lockfile cannot fall back below the fix.
+css-what 2.0.0 - 8.0.0 (fixed in 8.1.0, no fix on the 6 or 7 lines): parse() recurses once per
+nested selector-valued pseudo-class (`:is()`, `:not()`, `:has()`, `:where()`), so a selector nested a
+few thousand levels deep overflows the call stack and parse() throws a RangeError. Only an
+application that passes untrusted selectors to parse() is exposed.
 
-It is reported because the OSV record's range for the unpatched 7.x/8.x line has only
-`introduced: 7.0.0`, no `fixed` or `last_affected` event; its `< 9.0.0` bound sits in
-database_specific, which the scanner does not read, so every release from 7.0.0 on matches and the
-scanner names the 12.0.0-alpha.5 fix of another range.
+One copy, 6.2.2, in documentation/package-lock.json, and every parent is on its latest release:
+- cheerio-select 2.1.0 (^6.1.0), from cheerio 1.2.0 <- @easyops-cn/docusaurus-search-local 0.55.3.
+- css-select 5.2.2 (^6.1.0), from cheerio-select 2.1.0, which requires ^5.1.0.
+- css-select 4.3.0 (^6.0.1), from renderkid 3.0.0 <- pretty-error 4.0.0 <- html-webpack-plugin
+  (@docusaurus/core).
+- svgo 3.3.5 (^6.1.0), from @svgr/plugin-svgo 8.1.0 (@docusaurus/plugin-svgr), which requires
+  svgo ^3.0.2; svgo 4 only moves to css-what ^7.0.0, still affected.
+An npm override is not viable: css-what 8 is ESM-only, with no `require` export, and css-select 4
+and 5 load it with require() across a two-major API change.
 
-The vulnerable path is not used anyway: frontend/src/plugins/i18n.ts creates a single static `en`
-locale, nothing calls set/merge LocaleMessage, DateTimeFormat or NumberFormat, and every useI18n()
-call takes no options. Drop this entry once the record bounds that range; the scanner then lists
-it as an unused ignore.
+All of it runs only while the documentation is built: svgo on SVG files in this repository, the
+search plugin's cheerio on the HTML the build itself generates, renderkid on the build's own error
+output. Every selector parsed comes from those packages or from this repository; none ships in the
+built site. Drop this entry once cheerio-select, css-select and svgo accept css-what 8.1.0.
 
-Verified 2026-12-06 against the advisory's OSV record and the lockfile.
+Verified 2026-12-18 against the advisory text and the lockfile.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = "2027-03-31T00:00:00Z"
+reason = """
+css-what 3.0.0 - 8.0.0 (fixed in 8.1.0): parse() accepts raw CSS rule delimiters in names and
+stringify() drops the escapes such names need, so an application that parses untrusted selectors
+and writes them into a stylesheet can be made to emit rules outside the intended scope. Nothing in
+this repository writes a parsed selector into a stylesheet. Same single copy, parents and
+build-time-only use as GHSA-2xp8-p559-r942 above; drop it with that entry.
+
+Verified 2026-12-18 against the advisory text and the lockfile.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = "2027-03-31T00:00:00Z"
+reason = """
+css-what 3.0.0 - 8.0.0 (fixed in 8.1.0): stringify() recurses through nested selector-valued
+pseudo-classes, so serializing a deeply nested AST built from untrusted input throws a RangeError
+even when parse() succeeded. Same single copy, parents and build-time-only use as
+GHSA-2xp8-p559-r942 above, where no selector comes from outside the repository; drop it with that
+entry.
+
+Verified 2026-12-18 against the advisory text and the lockfile.
 """
 
 [[IgnoredVulns]]

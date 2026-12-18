@@ -895,7 +895,7 @@ test.describe("Password Reset Flow", () => {
     expect(resetToken).toBeTruthy();
 
     // Step 4: Navigate to the reset password page with token
-    await page.goto(`/reset-password?token=${resetToken}`);
+    await page.goto(`/reset-password?token=${encodeURIComponent(resetToken)}`);
 
     // Verify form is visible
     await expect(page.locator('[data-test="reset-password-form"]')).toBeVisible({

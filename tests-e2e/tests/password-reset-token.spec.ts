@@ -108,12 +108,14 @@ async function waitForResetEmails(
 /** Pull the reset token out of a rendered message. */
 function tokenFrom(html: string): string {
   // The link is wrapped across lines in the delivered message, so the body is
-  // flattened before the token is read out of it.
-  const match = html.replace(/[\r\n]+/g, "").match(/reset-password\?token=([A-Za-z0-9_\-+/=]+)/i);
+  // flattened before the token is read out of it. It is also a form-urlencoded
+  // query, so the token's base64 padding arrives as `%3D` and is decoded the way
+  // a browser decodes it: an unpadded token is refused as a dead link.
+  const match = html.replace(/[\r\n]+/g, "").match(/reset-password\?token=([A-Za-z0-9_\-+/=%]+)/i);
   if (match === null) {
     throw new Error("the reset email must carry a reset-password link");
   }
-  return match[1];
+  return decodeURIComponent(match[1]);
 }
 
 /**

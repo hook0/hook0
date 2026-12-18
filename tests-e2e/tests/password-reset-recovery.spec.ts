@@ -122,7 +122,7 @@ test.describe("Recovering from a password reset that went wrong", () => {
     const afterTheLinkDied = `MarbleCanyonFerry${timestamp}`;
 
     const token = await linkInTheMailbox(request, account.email);
-    await page.goto(`/reset-password?token=${token}`);
+    await page.goto(`/reset-password?token=${encodeURIComponent(token)}`);
     await expect(page.locator('[data-test="reset-password-form"]')).toBeVisible({ timeout: 10000 });
 
     // First face: the request never reaches the API. Nothing about that says
@@ -154,7 +154,7 @@ test.describe("Recovering from a password reset that went wrong", () => {
     // Second face: the same link, now spent. This is the one a reader meets by
     // accident — a link that was used, or superseded by a newer mail — and the
     // page it lands on is the only one they can reach without an account.
-    await page.goto(`/reset-password?token=${token}`);
+    await page.goto(`/reset-password?token=${encodeURIComponent(token)}`);
     await expect(page.locator('[data-test="reset-password-form"]')).toBeVisible({ timeout: 10000 });
     const refusalPromise = page.waitForResponse(
       (response) =>
@@ -226,7 +226,7 @@ test.describe("Recovering from a password reset that went wrong", () => {
     expect(registered.status()).toBeLessThan(400);
     const wrongKind = await getVerificationTokenFromMailpit(request, email, 20000);
 
-    await page.goto(`/reset-password?token=${wrongKind}`);
+    await page.goto(`/reset-password?token=${encodeURIComponent(wrongKind)}`);
     await expect(page.locator('[data-test="reset-password-form"]')).toBeVisible({ timeout: 10000 });
 
     const refusalPromise = page.waitForResponse(

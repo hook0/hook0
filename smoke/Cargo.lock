@@ -253,6 +253,7 @@ name = "hook0-smoke"
 version = "0.0.0"
 dependencies = [
  "hook0-sdkgen",
+ "percent-encoding",
  "serde_json",
  "tempfile",
  "toml",

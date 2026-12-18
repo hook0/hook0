@@ -358,6 +358,11 @@ fn verification_token(mailpit: &str, address: &str) -> Result<String, Error> {
 /// two parts and the plain-text one is wrapped at a column, so its copy of the link is cut into
 /// pieces; the first `token=` found there is a prefix of the real one, and a prefix verifies as an
 /// expired link rather than as a malformed one — which is a confusing way to fail.
+///
+/// The value is percent-decoded, the way the browser decodes it before the frontend posts it. The
+/// API builds the link as a form-urlencoded query, so the `=` padding of the base64 token arrives
+/// as `%3D`. Stopping at the `%` instead hands the API an unpadded token, which the biscuit decoder
+/// refuses — and that refusal, too, reads as an expired link.
 fn token_in(message: &str) -> Option<String> {
     const NAMED: &str = "token=";
     let mut longest: Option<&str> = None;
@@ -365,7 +370,9 @@ fn token_in(message: &str) -> Option<String> {
     for (at, _) in message.match_indices(NAMED) {
         let rest = &message[at + NAMED.len()..];
         let end = rest
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '='))
+            .find(|c: char| {
+                !(c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '=' || c == '%')
+            })
             .unwrap_or(rest.len());
         let candidate = &rest[..end];
         if candidate.len() > longest.map(str::len).unwrap_or(0) {
@@ -373,7 +380,14 @@ fn token_in(message: &str) -> Option<String> {
         }
     }
 
-    longest.filter(|token| !token.is_empty()).map(str::to_owned)
+    longest
+        .filter(|token| !token.is_empty())
+        .and_then(|token| {
+            percent_encoding::percent_decode_str(token)
+                .decode_utf8()
+                .ok()
+        })
+        .map(|token| token.into_owned())
 }
 
 /// One application of its own for one language, created through the API the way a user creates one.
@@ -586,4 +600,31 @@ pub fn emit(api: &str, provisioned: &Provisioned, nonce: &str) -> Result<(), Err
         }),
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_padding_of_a_form_urlencoded_token_is_kept() {
+        let html =
+            r#"<a href="http://localhost:8001/verify-email?token=En0KEwoEdHlwZQ%3D%3D">Verify</a>"#;
+        assert_eq!(token_in(html).as_deref(), Some("En0KEwoEdHlwZQ=="));
+    }
+
+    #[test]
+    fn the_whole_link_wins_over_a_wrapped_copy_of_it() {
+        let message = concat!(
+            r#"<a href="http://localhost:8001/verify-email?token=En0KEwoEdHlwZQ%3D%3D">Verify</a>"#,
+            "Verify: http://localhost:8001/verify-email?token=En0KEw\noEdHlwZQ%3D%3D",
+        );
+        assert_eq!(token_in(message).as_deref(), Some("En0KEwoEdHlwZQ=="));
+    }
+
+    #[test]
+    fn a_message_without_a_token_has_none() {
+        assert_eq!(token_in("Welcome to Hook0"), None);
+        assert_eq!(token_in("token=&next=1"), None);
+    }
 }

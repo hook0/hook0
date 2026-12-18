@@ -359,7 +359,7 @@ test.describe("Password policy", () => {
       const resetToken = await getPasswordResetTokenFromMailpit(request, email, 20000);
       expect(resetToken).toBeTruthy();
 
-      await page.goto(`/reset-password?token=${resetToken}`);
+      await page.goto(`/reset-password?token=${encodeURIComponent(resetToken)}`);
       await expect(page.locator('[data-test="reset-password-form"]')).toBeVisible({
         timeout: 10000,
       });

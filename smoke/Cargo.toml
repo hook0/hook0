@@ -26,6 +26,7 @@ toml = "1.2"
 yaml-rust2 = "0.13"
 
 ureq = { version = "3.5", default-features = false, features = ["json", "rustls"] }
+percent-encoding = "2.3"
 
 [dev-dependencies]
 # Real directories, since discovery is a question about a filesystem and answering it against a
