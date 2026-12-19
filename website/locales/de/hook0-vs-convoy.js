@@ -2,13 +2,13 @@
 // /humanizer pro angewendet. Duzen. Kein Em-Dash, kein Pivot-Doppelpunkt.
 // SSPL für Hook0 = « Open Source (SSPL-1.0) ». Convoy = Elastic License v2.0 (nicht OSI),
 // also « quellverfügbar », niemals « Open Source » ohne Einschränkung.
-// Fakten aktualisiert 2026-09-29 (Wettbewerbs-Snapshot): Convoy AKTIV (v26.8.0 vom 28.09.2026,
-// tägliche Commits, ~2.875 Stars). Preise geprüft am 2026-10-15: Convoy Cloud Pro 99 $/Monat flat
+// Fakten aktualisiert 2026-12-12 (GitHub und getconvoy.io): Convoy AKTIV (v26.11.0 vom 08.12.2026,
+// ~2.900 Stars). Preise geprüft am 2026-12-12: Convoy Cloud Pro 99 $/Monat flat
 // (25 Events/s), Premium 499 $/Monat, US- oder EU-Region bei der Anmeldung; selbst gehostetes Premium 999 $/Monat.
 module.exports = {
   pageTitle: 'Hook0 vs Convoy: Webhook-Plattformen im Vergleich | Hook0',
-  pageDescription: 'Vergleich Hook0 (Rust, SSPL-1.0, EU-gehostete Cloud ab 59 €/Monat) und Convoy (Go, Elastic License v2.0, Cloud ab 99 $/Monat): Features, Lizenzen und Preise Seite an Seite.',
-  pageModified: '2026-10-15',
+  pageDescription: 'Hook0 vs Convoy, geprüft im Dezember 2026: Rust oder Go, SSPL oder Elastic License, Cloud ab 59 € oder 99 $/Monat. Und wo Hookdeck neben beiden steht.',
+  pageModified: '2026-12-12',
   breadcrumb: 'Hook0 vs. Convoy',
   tldr: {
     h2: 'Kurz gesagt',
@@ -59,19 +59,22 @@ module.exports = {
       { q: 'Hat Convoy eine Managed Cloud?', a: 'Ja. Convoy Cloud hat einen 14-tägigen Test (1 Projekt, 100 Events pro Tag), danach Pro für pauschal 99 $/Monat bei 25 Events pro Sekunde und Premium für 499 $/Monat mit individuellen Limits. Die US- oder EU-Region wählst du bei der Anmeldung. Die Managed Cloud von Hook0 ist ab dem kostenlosen Tarif EU-gehostet, mit bezahlten Tarifen für 59 € und 190 € pro Monat.' },
       { q: 'Wie vergleichen sich Hook0 und Convoy beim Preis?', a: 'Selbst gehostet sind beide Server kostenlos, aber Convoys Premium-Funktionen kosten 999 $/Monat, während der Hook0-Server alle Funktionen enthält. In der Cloud berechnet Convoy einen Pauschalpreis pro Durchsatzstufe: 99 $/Monat für 25 Events pro Sekunde, 499 $/Monat für individuelle Limits. Hook0 Cloud ist bis 100 Events pro Tag kostenlos, dann 59 €/Monat für 30.000 Events pro Tag und 190 €/Monat für 100.000, mit Mehrverbrauch pro Event. Bei hohem, gleichmäßigem Volumen kann Convoy Pro günstiger sein; bei kleinem oder wachsendem Volumen und für einen kostenlosen Tarif ohne Ablaufdatum ist Hook0 günstiger.' },
       { q: 'Wie schlagen sich Hook0 und Convoy bei der Performance?', a: 'Hook0 ist in Rust geschrieben, also keine Garbage-Collection-Pausen. Das bedeutet vorhersehbarere Latenz und weniger Speicherverbrauch unter Last. Convoy ist in Go geschrieben, das gut performt, aber GC-Overhead hat. Infrastrukturseitig brauchen beide PostgreSQL, Convoy benötigt zusätzlich Redis.' },
-      { q: 'Was macht Convoy besser als Hook0?', a: 'Convoy verarbeitet eingehende und ausgehende Webhooks in einem Produkt, während Hook0 sich auf die ausgehende Zustellung konzentriert. Convoy hat außerdem eine SOC-2-Type-1-Attestierung, mehr GitHub-Stars (~2.875), öffentlich genannte Fintech-Referenzkunden sowie pauschale Cloud-Tarife nach Durchsatz ab 99 $/Monat, die manche Teams wegen der planbaren Abrechnung bevorzugen.' },
-      { q: 'Wird Convoy noch gepflegt?', a: 'Ja. Convoy liefert 2 bis 3 Releases pro Monat (v26.8.0 erschien im September 2026), der Blog ist aktiv und das GitHub-Repository hat mehrere regelmäßige Mitwirkende. Jede Behauptung « Convoy ist tot », die du online findest, ist veraltet.' },
+      { q: 'Was macht Convoy besser als Hook0?', a: 'Convoy verarbeitet eingehende und ausgehende Webhooks in einem Produkt, während Hook0 sich auf die ausgehende Zustellung konzentriert. Convoy hat außerdem eine SOC-2-Type-1-Attestierung, mehr GitHub-Stars (rund 2.900), öffentlich genannte Fintech-Referenzkunden sowie pauschale Cloud-Tarife nach Durchsatz ab 99 $/Monat, die manche Teams wegen der planbaren Abrechnung bevorzugen.' },
+      { q: 'Wird Convoy noch gepflegt?', a: 'Ja, gemessen am öffentlichen Repository. Convoy hat zwischen dem 28. September und dem 8. Dezember 2026 9 Releases veröffentlicht (zuletzt v26.11.0), und zwischen dem 12. November und dem 9. Dezember kamen 15 Commits von 3 Autoren hinzu, die meisten von einem Maintainer. Einige Seiten von Wettbewerbern schreiben, die Firma hinter Convoy habe ihre Arbeit weitgehend eingestellt. Die Personalstärke eines Anbieters können wir nicht prüfen, also lies die Release-Historie selbst, bevor du entscheidest.' },
+      { q: 'Wie wechsle ich von Convoy zu Hook0?', a: 'Bilde ein Modell auf das andere ab. Ein Convoy-Projekt wird zu einer Hook0-Application, jeder Convoy-Endpoint mit seiner Subscription wird zu einer Hook0-Subscription (eine Ziel-URL plus die Event-Typen, die sie empfängt), und Convoy-Event-Typen werden zu Hook0-Event-Typen. Danach schickt dein Producer seine Events an die Event-API von Hook0 statt an die von Convoy. Auch die Signatur ändert sich: Hook0 signiert jede Zustellung mit HMAC-SHA256 im Header X-Hook0-Signature, also passt jeder Empfänger beim Umstieg seinen Prüfcode an. Hook0 versendet nur Webhooks: Wenn Convoy für dich auch eingehende Webhooks empfängt, lass diesen Teil auf einem anderen Tool.' },
+      { q: 'Convoy oder Hookdeck: was passt?', a: 'Convoy ist ein einziges Gateway, das Webhooks empfängt und versendet, und die Community-Edition kannst du kostenlos selbst hosten. Hookdeck teilt die Arbeit auf zwei Produkte auf. Das Event Gateway empfängt Webhooks von Anbietern wie Stripe oder GitHub; es ist ein Managed Service mit geschlossenem Code für 0 bis 499 $/Monat. Outpost versendet Webhooks an deine Kunden; es steht unter Apache-2.0 und läuft selbst gehostet oder gemanagt für 10 $ pro Million Events. Wenn du nur Events an die Endpoints deiner Nutzer senden willst, vergleiche die ausgehende Seite von Convoy, Outpost und Hook0. Hook0 deckt nur diese Richtung ab, lässt sich mit PostgreSQL als einziger Abhängigkeit selbst hosten und betreibt seine Cloud in Frankreich.' },
     ],
   },
   comparisonSources: {
     competitors: ["Convoy"],
-    scope: "Diese Seite vergleicht die öffentlichen Tarife, die Lizenz und den Wartungsstand von Hook0 und Convoy. Die Preise sind die veröffentlichten Angaben der Anbieter, und der Wartungsstand stammt aus Convoys öffentlicher GitHub-Aktivität.",
+    scope: "Diese Seite vergleicht die öffentlichen Tarife, die Lizenz und den Wartungsstand von Hook0 und Convoy, die Angaben zu Hookdeck stammen von unserer Seite Hook0 vs Hookdeck. Die Preise sind die veröffentlichten Angaben der Anbieter, und der Wartungsstand stammt aus Convoys öffentlicher GitHub-Aktivität.",
     sources: [
-      { label: "Convoy Releases auf GitHub", url: "https://github.com/frain-dev/convoy/releases", consulted: "2026-09-29" },
-      { label: "Convoy Preise", url: "https://www.getconvoy.io/pricing", consulted: "2026-10-15", archive: "https://web.archive.org/web/20260604143101/https://www.getconvoy.io/pricing" },
+      { label: "Convoy Releases auf GitHub", url: "https://github.com/frain-dev/convoy/releases", consulted: "2026-12-12" },
+      { label: "Convoy Commit-Historie auf GitHub", url: "https://github.com/frain-dev/convoy/commits/main", consulted: "2026-12-12" },
+      { label: "Convoy Preise", url: "https://www.getconvoy.io/pricing", consulted: "2026-12-12", archive: "https://web.archive.org/web/20260604143101/https://www.getconvoy.io/pricing" },
       { label: "Convoy Lizenz auf GitHub", url: "https://github.com/frain-dev/convoy/blob/main/LICENSE", consulted: "2026-10-04" },
     ],
-    updated: "2026-10-15",
+    updated: "2026-12-12",
   },
   related: {
     h2: 'Verwandte Themen',

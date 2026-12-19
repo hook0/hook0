@@ -16,7 +16,7 @@
 module.exports = {
   pageTitle: 'Hook0 vs ngrok for Webhooks: Local Tunnel Compared',
   pageDescription: "ngrok exposes any local service. The Hook0 CLI forwards webhooks to localhost with no account, through an open-source relay you can self-host.",
-  pageModified: '2026-10-06',
+  pageModified: '2026-12-14',
   breadcrumb: 'Hook0 vs ngrok',
   tldr: {
     h2: 'The Short Answer',
@@ -66,6 +66,8 @@ module.exports = {
     h2: 'Common Questions',
     items: [
       { q: 'Is Hook0 an ngrok alternative?', a: 'For one job, yes: receiving webhooks on localhost during development. hook0 listen forwards webhooks to your local server through a WebSocket relay, with no account. For anything beyond webhooks (TCP services, demos, custom domains, traffic policies), ngrok is the broader tool.' },
+      { q: "What is ngrok?", a: "ngrok calls itself developer infrastructure that routes and secures traffic to apps, APIs and AI models. In practice, its agent puts a local HTTP, TCP or TLS service behind a public URL, and paid plans add custom domains, traffic policies and gateway features. On its pricing page, read on 14 December 2026, the Free plan covers up to 3 endpoints, 1 GB of data transfer and 20,000 HTTP/S requests, with an interstitial page on HTTP/S endpoints. Hobbyist costs $10/month and Pay-as-you-go starts at $20/month plus usage." },
+      { q: "ngrok, Hookdeck CLI or webhook.site: which one for webhooks on localhost?", a: "ngrok is a general tunnel. You sign in with an authtoken, run ngrok http 3000, and its local inspector replays requests. The Hookdeck CLI runs hookdeck listen 3000 behind a Hookdeck Source URL, creates a guest account if you skip login, and keeps events in the Hookdeck dashboard for retries. The webhook.site CLI (whcli forward) relays requests sent to a webhook.site URL to localhost over a WebSocket, and needs an API key when that URL belongs to an account. hook0 listen 3000 needs no account and connects to a relay you can host yourself, but it only handles webhooks." },
       { q: 'How do I receive webhooks on localhost with Hook0?', a: 'Install the CLI, then run hook0 listen 3000. It prints a public URL on play.hook0.com. Paste that URL into the provider or into a Hook0 subscription, and every request is forwarded to localhost:3000 and shown in the terminal dashboard.' },
       { q: 'Do I need an account to use hook0 listen?', a: 'No. The CLI generates a token on your machine and connects to the public relay. You need a Hook0 account only to send events through the Hook0 API, for example with hook0 event send.' },
       { q: 'Can I self-host the Hook0 relay?', a: 'Yes. The relay server is in the Hook0 repository under SSPL-1.0, with a Helm chart. Run your instance, then point the CLI at it with --relay-url. Add --insecure if it uses a self-signed certificate.' },
@@ -77,12 +79,15 @@ module.exports = {
     competitors: ['ngrok'],
     scope: 'This page compares how each tool receives webhooks on a local machine during development. ngrok figures come from its public pricing page and documentation. Hook0 figures come from the Hook0 CLI and relay source code and the CLI reference.',
     sources: [
-      { label: 'ngrok pricing', url: 'https://ngrok.com/pricing', consulted: '2026-10-06' },
+      { label: 'ngrok pricing', url: 'https://ngrok.com/pricing', consulted: '2026-12-14' },
       { label: 'ngrok Share Localhost quickstart', url: 'https://ngrok.com/docs/share-localhost/quickstart', consulted: '2026-10-06' },
       { label: 'ngrok verify-webhook action', url: 'https://ngrok.com/docs/traffic-policy/actions/verify-webhook/', consulted: '2026-10-06' },
       { label: 'Hook0 CLI reference', url: 'https://documentation.hook0.com/reference/cli', consulted: '2026-10-06' },
+      { label: "ngrok, What is ngrok?", url: "https://ngrok.com/docs/what-is-ngrok", consulted: "2026-12-14" },
+      { label: "Hookdeck CLI documentation", url: "https://hookdeck.com/docs/cli", consulted: "2026-12-14" },
+      { label: "webhook.site CLI documentation", url: "https://docs.webhook.site/cli.html", consulted: "2026-12-14" },
     ],
-    updated: '2026-10-06',
+    updated: '2026-12-14',
   },
   related: {
     h2: 'Related',

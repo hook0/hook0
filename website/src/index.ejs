@@ -24,24 +24,9 @@ var t = locals.t;
         <div class="lg:grid lg:grid-cols-2 lg:gap-16 items-center">
             <!-- Left Column - Text Content -->
             <div class="text-center lg:text-left">
-                <!-- Badge -->
-                <a href="<%= locals.social.github.href %>"
-                   class="animate-on-scroll inline-flex items-center gap-3 px-1 pr-4 py-1 rounded-full
-                          bg-white/5 border border-white/10 backdrop-blur-sm
-                          hover:bg-white/10 transition-all duration-300 group">
-                    <span class="px-3 py-1 text-xs font-semibold tracking-wide bg-green-500 text-white rounded-full">
-                        <%= t.hero.badgePillBootstrapped %>
-                    </span>
-                    <span class="text-sm text-gray-300 group-hover:text-white transition-colors">
-                        <%= t.hero.badgeOpenSource %>
-                    </span>
-                    <svg class="w-4 h-4 text-gray-400 group-hover:text-white group-hover:translate-x-1 transition-all" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
-                    </svg>
-                </a>
 
                 <!-- Headline -->
-                <h1 class="animate-on-scroll mt-8 text-display-xl text-white">
+                <h1 class="animate-on-scroll text-display-xl text-white">
                     <span class="block"><%= t.hero.headlineLine1 %></span>
                     <span class="block text-gradient-green"><%= t.hero.headlineLine2 %></span>
                 </h1>
@@ -92,6 +77,12 @@ var t = locals.t;
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
                         </svg>
                         <span><%= t.hero.trustGdpr %></span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <svg class="w-5 h-5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                        </svg>
+                        <a href="<%= locals.social.github.href %>" class="underline decoration-white/20 underline-offset-4 hover:text-white hover:decoration-white/60 transition-colors"><%= t.hero.trustOpenSource %></a>
                     </div>
                 </div>
 

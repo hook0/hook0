@@ -6,7 +6,7 @@
         var __csp = (locals.chrome && locals.chrome.socialProof) ? locals.chrome.socialProof : null;
         %>
         <div class="text-center mb-8">
-            <p class="text-sm font-medium text-gray-500 uppercase tracking-wider"><%= __csp ? __csp.label : 'Trusted by teams at' %></p>
+            <p class="text-base text-gray-400"><%= __csp ? __csp.label : 'Trusted by teams at' %></p>
         </div>
         <div class="flex flex-wrap items-center justify-center gap-8 lg:gap-12">
             <% locals.customers.forEach(c => { %>

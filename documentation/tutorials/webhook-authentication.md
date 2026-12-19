@@ -646,6 +646,8 @@ node test-auth.js
 - ❌ Do not log webhook secrets
 - ❌ Do not skip signature verification
 
+Four of the OWASP API Security Top 10 (2023) risks land on a receiving endpoint. [Securing Webhook Endpoints](../how-to-guides/secure-webhook-endpoints.md#webhook-security-and-the-owasp-api-security-top-10) maps each one to the control that covers it.
+
 ### Implementation
 - ✅ Create reusable authentication middleware
 - ✅ Support secret rotation with multiple valid secrets

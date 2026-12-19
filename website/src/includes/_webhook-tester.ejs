@@ -107,6 +107,12 @@ var __freeHref = __href('webhook-free');
                 <% }); %>
             </dl>
             <p class="mt-6 text-sm text-gray-400"><%- t.signature.note %></p>
+            <% if (t.signature.sample) { %>
+            <h3 class="mt-8 text-lg font-semibold text-white"><%= t.signature.sample.h3 %></h3>
+            <p class="mt-2 text-sm text-gray-400"><%= t.signature.sample.intro %></p>
+            <pre class="mt-4 text-sm text-gray-300 overflow-x-auto"><code><%= t.signature.sample.code %></code></pre>
+            <p class="mt-4 text-sm text-gray-400 break-words"><%- t.signature.sample.test %></p>
+            <% } %>
         </div>
     </div>
 </section>

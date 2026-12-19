@@ -5,7 +5,7 @@ module.exports = {
   pageTitle: 'Testeur webhook gratuit en ligne, instantané | Hook0',
   pageDescription: 'Testeur webhook gratuit, sans inscription. Envoie des events, inspecte les payloads, vérifie HMAC. Stripe, GitHub, Shopify.',
   hero: {
-    badge: 'Gratuit, sans inscription',
+    badge: 'Gratuit, sans inscription.',
     titleBefore: 'Teste tes webhooks',
     titleAccent: 'en quelques secondes',
     subtitle: 'Envoie des events, inspecte les payloads, vérifie les signatures HMAC et debug la livraison, le tout dans ton navigateur. Le chemin le plus rapide pour tester ton intégration webhook.',

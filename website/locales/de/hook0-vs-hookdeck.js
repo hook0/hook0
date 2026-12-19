@@ -6,8 +6,8 @@
 // Keine absoluten DSGVO-Claims im Body. Keine Behauptung « kein US-Konzern im Stack ».
 module.exports = {
   pageTitle: 'Hook0 vs Hookdeck: Preise, Tarife, Selbst-Hosting (2026)',
-  pageDescription: 'Was Hookdeck kann und kostet, neben Hook0, geprüft im November 2026: Event Gateway 0 bis 499 $/Monat, Outpost 10 $ pro Million Events, Hook0 gratis, dann 59 €/Monat.',
-  pageModified: '2026-11-24',
+  pageDescription: 'Was Hookdeck kann und kostet, neben Hook0, geprüft im Dezember 2026: Event Gateway 0 bis 499 $/Monat, Outpost 10 $ pro Million Events, Hook0 gratis, dann 59 €/Monat.',
+  pageModified: '2026-12-14',
   breadcrumb: 'Hook0 vs. Hookdeck',
   tldr: {
     h2: 'Kurz gesagt',
@@ -66,7 +66,7 @@ module.exports = {
       { feature: 'Abhängigkeiten beim Selbst-Hosting', hook0Html: 'PostgreSQL', hookdeckHtml: 'Outpost: Redis, PostgreSQL und eine Message Queue' },
       { feature: 'Webhooks senden', hook0Html: 'Ja (Kernfunktion)', hookdeckHtml: 'Ja (über Outpost)' },
       { feature: 'Zustellziele', hook0Html: 'HTTPS-Endpoints', hookdeckHtml: 'Outpost: Webhooks plus SQS, EventBridge, Kinesis, S3, Pub/Sub, Service Bus, RabbitMQ, Kafka, Cloudflare Queues' },
-      { feature: 'Client-SDKs', hook0Html: '11 Sprachen (TS, Python, PHP, Ruby, Java, C#, Go, Rust, Kotlin, Lua, Zig)', hookdeckHtml: 'Outpost: Go, TypeScript, Python' },
+      { feature: 'Client-SDKs', hook0Html: '11 Sprachen (TS, Python, PHP, Ruby, Java, C#, Go, Rust, Kotlin, Lua, Zig; Zig nur über einfaches HTTP, nur selbst gehostet)', hookdeckHtml: 'Outpost: Go, TypeScript, Python' },
       { feature: 'Subscriber-Verwaltung', hook0Html: 'Subscriptions-API und Dashboard, Filterung über Labels', hookdeckHtml: 'Outpost: Ziele pro Tenant, Portal für deine Kunden' },
       { feature: 'HMAC-Signaturen', hook0Html: 'Automatisch erzeugt', hookdeckHtml: 'Outpost: signiert, mit Secret-Rotation' },
       { feature: 'Event-Typ-Verwaltung', hook0Html: 'Vollständige Event-Typ-Registry', hookdeckHtml: 'Outpost: Topics' },
@@ -77,7 +77,7 @@ module.exports = {
   },
   pricing: {
     eyebrow: 'Preise',
-    h2: 'Veröffentlichte Preise, November 2026',
+    h2: 'Veröffentlichte Preise, Dezember 2026',
     intro: 'Hookdeck rechnet pro Event ab und setzt Monatsminima für Team-Funktionen. Hook0 verkauft Pauschaltarife mit einem täglichen Event-Kontingent und rechnet Überschreitungen pro Event ab, statt sie zu blockieren.',
     headers: ['Produkt', 'Tarif', 'Preis', 'Volumen', 'Aufbewahrung'],
     rows: [
@@ -92,7 +92,7 @@ module.exports = {
       { product: 'Hook0', plan: 'Pro', price: '190 €/Monat zzgl. MwSt.', volume: '100.000 Events/Tag, dann 0,0001 €/Event', retention: '30 Tage', hook0: true },
       { product: 'Hook0', plan: 'Selbst gehostet', price: 'Kostenlos (SSPL-1.0)', volume: 'Deine Infrastruktur', retention: 'Nach Wahl', hook0: true },
     ],
-    note: 'Preise wie am 24. November 2026 auf der Website des jeweiligen Anbieters veröffentlicht. Die Enterprise-Tarife von Hookdeck und Hook0 gibt es auf Anfrage. Gesamtkosten für 100.000 bis 10 Millionen Events pro Monat findest du im',
+    note: 'Preise wie am 14. Dezember 2026 auf der Website des jeweiligen Anbieters veröffentlicht. Die Enterprise-Tarife von Hookdeck und Hook0 gibt es auf Anfrage. Gesamtkosten für 100.000 bis 10 Millionen Events pro Monat findest du im',
     link: { enSlug: 'webhook-cost-comparison', label: 'Webhook-Kostenvergleich (auf Englisch)' },
   },
   fit: {
@@ -128,15 +128,17 @@ module.exports = {
   faq: {
     eyebrow: 'FAQ',
     h2: 'Häufige Fragen',
-    lastReviewed: 'Zuletzt geprüft November 2026.',
+    lastReviewed: 'Zuletzt geprüft Dezember 2026.',
     items: [
       { q: 'Was ist der Unterschied zwischen Hook0 und Hookdeck?', a: 'Hook0 ist eine Webhook-Plattform, du sendest Events per API, Hook0 stellt sie mit Wiederholungen, Signaturen und Monitoring an deine Subscriber zu. Hookdecks Event Gateway sitzt zwischen bestehenden Webhook-Sendern und -Empfängern und ergänzt Zuverlässigkeit. Es sendet selbst keine Webhooks, das übernimmt Outpost, Hookdecks zweites Produkt.' },
       { q: 'Ist Hook0 Open Source?', a: 'Der Hook0-Server wird unter SSPL-1.0 veröffentlicht und die SDKs unter MIT. SSPL ist eine Copyleft-Lizenz mit verfügbarem Quellcode, du darfst die gesamte Plattform frei prüfen, ändern und selbst hosten. Hookdeck veröffentlicht Outpost, seine Zustellungskomponente, unter Apache-2.0 und hält sein Event Gateway geschlossen und nur als verwalteten Dienst verfügbar.' },
       { q: 'Kann ich Hook0 selbst hosten?', a: 'Ja. Hook0 hostet sich per Docker Compose oder Kubernetes ohne Kosten selbst, braucht nur PostgreSQL, und die Managed Cloud läuft auf genau diesem Code, ohne Funktionen hinter einem Enterprise-Tarif. Hookdeck lässt Outpost unter Apache-2.0 selbst hosten, was Redis, PostgreSQL und eine Message Queue braucht. Sein Event Gateway ist ein reiner Cloud-Dienst, und bei Outpost managed starten SSO, SAML und SCIM im Growth-Tarif ab 499 $/Monat zusätzlich zu den Event-Kosten.' },
-      { q: 'Was kostet Hookdeck?', a: 'Stand der Veröffentlichung am 24. November 2026: Das Event Gateway ist bis 10.000 Events pro Monat kostenlos, dann ab 39 $/Monat (Team) oder 499 $/Monat (Growth). Outpost ist selbst gehostet kostenlos oder verwaltet für 10 $ pro Million Events, mit den ersten 50.000 Events gratis bei Starter und einem Minimum von 499 $/Monat bei Growth. Hook0 Cloud ist bis 100 Events pro Tag kostenlos, dann 59 €/Monat (Startup) oder 190 €/Monat (Pro), zzgl. MwSt.' },
+      { q: 'Was kostet Hookdeck?', a: 'Stand der Veröffentlichung am 14. Dezember 2026: Das Event Gateway ist bis 10.000 Events pro Monat kostenlos, dann ab 39 $/Monat (Team) oder 499 $/Monat (Growth). Outpost ist selbst gehostet kostenlos oder verwaltet für 10 $ pro Million Events, mit den ersten 50.000 Events gratis bei Starter und einem Minimum von 499 $/Monat bei Growth. Hook0 Cloud ist bis 100 Events pro Tag kostenlos, dann 59 €/Monat (Startup) oder 190 €/Monat (Pro), zzgl. MwSt.' },
       { q: 'Kann ich von Hookdeck Outpost zu Hook0 migrieren?', a: 'Ja. Outpost-Topics werden zu Hook0-Event-Typen, Tenants zu Labels und Webhook-Ziele zu Subscriptions. Veröffentliche ein paar Tage lang an beide und stelle deine Kunden dann auf die Hook0-Signaturprüfung um. Ziele, die nicht HTTPS sind (SQS, Kafka, Pub/Sub), haben in Hook0 kein Gegenstück und bleiben, wo sie sind.' },
       { q: 'Welches soll ich wählen?', a: 'Um Webhooks von Dritten zu empfangen, nimm Hookdecks Event Gateway; Hook0 macht das nicht. Um Webhooks an deine Nutzer zu senden, vergleiche Hook0 mit Outpost: Nimm Outpost, wenn du Queue- oder Bus-Ziele oder eine Apache-2.0-Lizenz brauchst, und Hook0, wenn du EU-Hosting durch ein französisches Unternehmen, PostgreSQL als einzige Abhängigkeit beim Selbst-Hosting und monatliche Pauschaltarife willst.' },
       { q: 'Ist Hook0 in der EU gehostet, anders als Hookdeck?', a: "Hook0 Cloud wird von einem französischen Unternehmen (FGRibreau SARL) betrieben, mit seiner Datenebene auf Clever Cloud in Frankreich. Die vorgelagerte CDN- und DDoS-Schicht stellt Cloudflare (US), offengelegt in einer öffentlichen Unterauftragsverarbeiter-Liste samt Übermittlungsmechanismus. Hookdeck ist ein kanadisches Unternehmen. Und weil Hook0 mit demselben Code selbst gehostet werden kann, kannst du Webhook-Daten vollständig in deinem eigenen Netzwerk halten." },
+      { q: "Wo wird Hookdeck gehostet?", a: "Auf Google Cloud Platform, laut Datenschutzerklärung (gelesen am 14. Dezember 2026), die außerdem Cloudflare, Vercel, Aiven und ClickHouse Cloud nennt. Das Unternehmen, Hookdeck Technologies Inc., ist in Kanada eingetragen und sitzt in Montréal. Das gemanagte Outpost bietet Regionen in den USA, der EU und Asien im Growth-Tarif ab 499 $/Monat; selbst gehostet läuft Outpost dort, wo du es deployst. Hook0 Cloud betreibt seine Datenebene in jedem Tarif, auch im kostenlosen, bei Clever Cloud in Frankreich." },
+      { q: "Hookdeck, Kafka oder RabbitMQ für eingehende Webhooks?", a: "Kafka und RabbitMQ sind Broker, du brauchst also trotzdem einen öffentlichen HTTPS-Endpoint, der jeden Webhook annimmt, die Signatur prüft, schnell antwortet und ihn in die Queue schreibt, und die Broker betreibst du selbst. Hookdecks Event Gateway ist genau dieser Endpoint mit Queue, Retries und Replay, als gemanagter Dienst mit Abrechnung pro Event. Ein Broker lohnt sich, wenn dein Team schon einen betreibt und andere Dienste den Stream lesen; das Gateway lohnt sich, wenn du eingehende Webhooks puffern willst, ohne diese Schicht selbst zu betreiben. Hook0 steht auf der anderen Seite. Es sendet Webhooks an deine Nutzer und nimmt keine an." },
       { q: 'Betrachtet Hookdeck Hook0 als Alternative?', a: 'Hookdeck veröffentlicht Vergleichsseiten, die Hook0 einschließen, und Svix tut das auch. Du kannst ihre eigenen Einschätzungen neben unserer lesen.' },
     ],
   },
@@ -149,12 +151,13 @@ module.exports = {
     competitors: ["Hookdeck"],
     scope: "Diese Seite vergleicht die öffentlichen Tarife, Lizenzen und das Hosting von Hook0 und Hookdeck für den Versand von Webhooks. Die Preise sind die veröffentlichten Angaben der Anbieter, und die Funktionen entsprechen ihrer öffentlichen Dokumentation.",
     sources: [
-      { label: "Hookdeck Event Gateway Preise", url: "https://hookdeck.com/pricing", consulted: "2026-11-24", archive: "https://web.archive.org/web/20260914151910/https://hookdeck.com/pricing" },
-      { label: "Hookdeck Outpost Preise", url: "https://hookdeck.com/outpost/pricing", consulted: "2026-11-24" },
+      { label: "Hookdeck Event Gateway Preise", url: "https://hookdeck.com/pricing", consulted: "2026-12-14", archive: "https://web.archive.org/web/20260914151910/https://hookdeck.com/pricing" },
+      { label: "Hookdeck Outpost Preise", url: "https://hookdeck.com/outpost/pricing", consulted: "2026-12-14" },
       { label: "Hookdeck Outpost Quellcode, Funktionen und Lizenz auf GitHub", url: "https://github.com/hookdeck/outpost", consulted: "2026-10-08" },
       { label: "Hook0 Preise", url: "https://www.hook0.com/de/preise", consulted: "2026-10-08" },
+      { label: "Hookdeck Datenschutzerklärung (Unternehmen und Infrastrukturanbieter)", url: "https://hookdeck.com/privacy", consulted: "2026-12-14" },
     ],
-    updated: "2026-11-24",
+    updated: "2026-12-14",
   },
   related: {
     h2: 'Verwandte Themen',

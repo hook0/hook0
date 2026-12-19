@@ -179,7 +179,7 @@ fn page_file_markdown(html_path: &Path, site_url: &str, page_url: &str) -> Resul
 /// One page as Markdown: a `Source:` line with the canonical URL, then the
 /// converted `<main>`.
 pub fn page_markdown(html: &str, site_url: &str, page_url: &str) -> String {
-    let body = to_markdown(main_region(html), site_url);
+    let body = to_markdown(main_region(html), site_url, page_url);
     format!("Source: {page_url}\n\n{body}")
 }
 
@@ -336,10 +336,11 @@ fn parse_tag(html: &str, i: usize) -> Option<(Tag, usize)> {
     }
 }
 
-/// Converts an HTML fragment to Markdown. `site_url` absolutizes root-relative
-/// links so the output still works once copied out of the site.
-pub fn to_markdown(html: &str, site_url: &str) -> String {
-    let mut w = Writer::new(site_url);
+/// Converts an HTML fragment to Markdown. Links become absolute URLs (relative
+/// ones resolved from `page_url`, which starts with `site_url`) so the output
+/// still works once copied out of the site.
+pub fn to_markdown(html: &str, site_url: &str, page_url: &str) -> String {
+    let mut w = Writer::new(site_url, page_url);
     let b = html.as_bytes();
     let mut i = 0;
     while i < html.len() {
@@ -373,6 +374,43 @@ pub fn to_markdown(html: &str, site_url: &str) -> String {
         i = next;
     }
     w.finish()
+}
+
+/// `scheme:` per RFC 3986 §3.1 (`https:`, `mailto:`, `tel:`): already absolute.
+fn has_scheme(h: &str) -> bool {
+    let Some(colon) = h.find(':') else {
+        return false;
+    };
+    let s = &h[..colon];
+    s.starts_with(|c: char| c.is_ascii_alphabetic())
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
+/// RFC 3986 §5.2.4 on an absolute path (`/a/./b/../c?q` gives `/a/c?q`).
+/// The query and fragment are left as they are.
+fn remove_dot_segments(path: &str) -> String {
+    let (path, rest) = path.split_at(path.find(['?', '#']).unwrap_or(path.len()));
+    let segs: Vec<&str> = path.split('/').skip(1).collect();
+    let mut out: Vec<&str> = Vec::new();
+    // A path ending in `.` or `..` names a directory: keep its trailing slash.
+    let mut dir = false;
+    for (i, s) in segs.iter().enumerate() {
+        let last = i + 1 == segs.len();
+        match *s {
+            "." => dir = last,
+            ".." => {
+                out.pop();
+                dir = last;
+            }
+            s => out.push(s),
+        }
+    }
+    let mut r = format!("/{}", out.join("/"));
+    if dir && !r.ends_with('/') {
+        r.push('/');
+    }
+    r.push_str(rest);
+    r
 }
 
 fn find_ci(hay: &str, from: usize, needle: &str) -> Option<usize> {
@@ -454,6 +492,7 @@ fn entity(name: &str) -> Option<char> {
 /// A block is written out only when it has text, so empty wrappers vanish.
 struct Writer<'a> {
     site_url: &'a str,
+    page_url: &'a str,
     out: String,
     line: String,
     prefix: String,
@@ -473,9 +512,10 @@ struct Writer<'a> {
 }
 
 impl<'a> Writer<'a> {
-    fn new(site_url: &'a str) -> Self {
+    fn new(site_url: &'a str, page_url: &'a str) -> Self {
         Writer {
             site_url,
+            page_url,
             out: String::new(),
             line: String::new(),
             prefix: String::new(),
@@ -554,18 +594,29 @@ impl<'a> Writer<'a> {
         self.last_was_li = is_li;
     }
 
+    /// Absolute URL for an `href`, resolved like a browser would from the page
+    /// (RFC 3986 §5.2), so `./pricing` on `/fr/tarifs` gives `/fr/pricing`.
+    /// Dot segments are removed: assistants copy URLs verbatim.
     fn resolve(&self, href: &str) -> Option<String> {
         let h = href.trim();
         if h.is_empty() || h.starts_with('#') || h.starts_with("javascript:") {
             None
-        } else if h.starts_with("https://") || h.starts_with("http://") || h.starts_with("mailto:") {
+        } else if has_scheme(h) {
             Some(h.to_string())
         } else if let Some(r) = h.strip_prefix("//") {
             Some(format!("https://{r}"))
         } else if h.starts_with('/') {
-            Some(format!("{}{h}", self.site_url))
+            Some(format!("{}{}", self.site_url, remove_dot_segments(h)))
         } else {
-            Some(format!("{}/{h}", self.site_url))
+            let page = self.page_url.strip_prefix(self.site_url).unwrap_or("/");
+            let page = page.split(['?', '#']).next().unwrap_or("");
+            let page = if page.is_empty() { "/" } else { page };
+            let merged = if h.starts_with('?') {
+                format!("{page}{h}")
+            } else {
+                format!("{}{h}", &page[..=page.rfind('/').unwrap_or(0)])
+            };
+            Some(format!("{}{}", self.site_url, remove_dot_segments(&merged)))
         }
     }
 
@@ -783,6 +834,7 @@ mod tests {
     use super::*;
 
     const SITE: &str = "https://www.hook0.com";
+    const PAGE: &str = "https://www.hook0.com/hook0-vs-svix";
 
     #[test]
     fn main_region_takes_only_the_main_landmark() {
@@ -798,6 +850,7 @@ mod tests {
         let md = to_markdown(
             "<section><h1 class=t>Hook0 vs Svix <span class=block>Comparison</span></h1>\n  <p>Open   source,\n EU-hosted.</p></section>",
             SITE,
+            PAGE,
         );
         assert_eq!(md, "# Hook0 vs Svix Comparison\n\nOpen source, EU-hosted.\n");
     }
@@ -807,6 +860,7 @@ mod tests {
         let md = to_markdown(
             "<p>See <a href=/pricing class=x>pricing</a>, <a href='#faq'>FAQ</a> and <a href=\"https://svix.com/\">Svix</a>.</p>",
             SITE,
+            PAGE,
         );
         assert_eq!(
             md,
@@ -822,6 +876,7 @@ mod tests {
              <p>Start<svg viewBox=\"0 0 1 1\"><path d=x /></svg></p>\
              <button>Copy</button><div aria-hidden=true><p>deco</p><div>x</div></div><p>kept</p>",
             SITE,
+            PAGE,
         );
         assert_eq!(md, "Start\n\nkept\n");
     }
@@ -831,6 +886,7 @@ mod tests {
         let md = to_markdown(
             "<ul><li><p>One</p></li><li>Two<ol><li>a</li><li>b</li></ol></li></ul><p>after</p>",
             SITE,
+            PAGE,
         );
         assert_eq!(md, "- One\n- Two\n  1. a\n  2. b\n\nafter\n");
     }
@@ -842,6 +898,7 @@ mod tests {
              <tbody><tr><td>License</td><td><a href=/open-source-webhooks>SSPL-1.0</a></td><td>MIT | EE</td></tr>\
              <tr><td>EU</td><td><svg></svg>Yes</td></tr></tbody></table>",
             SITE,
+            PAGE,
         );
         assert_eq!(
             md,
@@ -856,6 +913,7 @@ mod tests {
         let md = to_markdown(
             "<p>R&amp;D &#8212; &euro;19&nbsp;/mo &bogus; <code>X-Hook0-Signature</code></p><pre><code>curl -X POST\n  https://x</code></pre>",
             SITE,
+            PAGE,
         );
         assert_eq!(
             md,
@@ -868,8 +926,55 @@ mod tests {
         let md = to_markdown(
             "<p>Trusted by</p><div><img src=/a.png alt=Acme><img src=/b.png alt=\"\"><img src=/c.png alt=Globex></div>",
             SITE,
+            PAGE,
         );
         assert_eq!(md, "Trusted by\n\nAcme Globex\n");
+    }
+
+    #[test]
+    fn relative_links_resolve_from_the_page_without_dot_segments() {
+        let html = "<p><a href=./pricing>a</a> <a href=\"./\">b</a> <a href=../legal/dpa.pdf>c</a> \
+                    <a href=/./webhook-api/../webhook-platform>d</a> <a href=\"sub/./x?q=./y#./z\">e</a></p>";
+        assert_eq!(
+            to_markdown(html, SITE, "https://www.hook0.com/"),
+            "[a](https://www.hook0.com/pricing) [b](https://www.hook0.com/) \
+             [c](https://www.hook0.com/legal/dpa.pdf) [d](https://www.hook0.com/webhook-platform) \
+             [e](https://www.hook0.com/sub/x?q=./y#./z)\n"
+        );
+        // A localized page resolves into its own directory, like the browser.
+        assert_eq!(
+            to_markdown(html, SITE, "https://www.hook0.com/fr/sous-traitants-rgpd"),
+            "[a](https://www.hook0.com/fr/pricing) [b](https://www.hook0.com/fr/) \
+             [c](https://www.hook0.com/legal/dpa.pdf) [d](https://www.hook0.com/webhook-platform) \
+             [e](https://www.hook0.com/fr/sub/x?q=./y#./z)\n"
+        );
+    }
+
+    #[test]
+    fn scheme_links_are_kept_as_is() {
+        let md = to_markdown(
+            "<p><a href=mailto:a@b.c>m</a> <a href=tel:+33100>t</a> <a href=javascript:void(0)>j</a></p>",
+            SITE,
+            PAGE,
+        );
+        assert_eq!(md, "[m](mailto:a@b.c) [t](tel:+33100) j\n");
+    }
+
+    #[test]
+    fn dot_segments_follow_rfc_3986() {
+        for (input, want) in [
+            ("/", "/"),
+            ("/./", "/"),
+            ("/.", "/"),
+            ("/..", "/"),
+            ("/a/b/..", "/a/"),
+            ("/a/./b/../c", "/a/c"),
+            ("/a/b/../../../c", "/c"),
+            ("/fr/./x/", "/fr/x/"),
+            ("/a?x=/./b", "/a?x=/./b"),
+        ] {
+            assert_eq!(remove_dot_segments(input), want, "{input}");
+        }
     }
 
     #[test]

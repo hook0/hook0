@@ -10,7 +10,7 @@
 module.exports = {
   pageTitle: 'Hook0 vs ngrok für Webhooks: lokaler Tunnel im Vergleich | Hook0',
   pageDescription: "ngrok macht jeden lokalen Dienst erreichbar. Das Hook0-CLI leitet Webhooks ohne Konto an localhost weiter, über ein selbst hostbares Open-Source-Relay.",
-  pageModified: '2026-10-06',
+  pageModified: '2026-12-14',
   breadcrumb: 'Hook0 vs. ngrok',
   tldr: {
     h2: 'Kurz gesagt',
@@ -60,6 +60,8 @@ module.exports = {
     h2: 'Häufige Fragen',
     items: [
       { q: 'Ist Hook0 eine Alternative zu ngrok?', a: 'Für einen Einsatz ja, nämlich Webhooks während der Entwicklung auf localhost zu empfangen. hook0 listen leitet Webhooks über ein WebSocket-Relay an deinen lokalen Server weiter, ohne Konto. Für alles darüber hinaus (TCP-Dienste, Demos, eigene Domains, Traffic Policies) ist ngrok das breitere Tool.' },
+      { q: "Was ist ngrok?", a: "ngrok beschreibt sich als Entwickler-Infrastruktur, die Traffic zu Apps, APIs und KI-Modellen routet und absichert. Konkret stellt sein Agent einen lokalen HTTP-, TCP- oder TLS-Dienst hinter eine öffentliche URL, und die bezahlten Tarife ergänzen eigene Domains, Traffic Policies und Gateway-Funktionen. Laut Preisseite, gelesen am 14. Dezember 2026, umfasst der Free-Tarif bis zu 3 Endpoints, 1 GB Datentransfer und 20.000 HTTP/S-Requests, mit einer Zwischenseite auf HTTP/S-Endpoints. Hobbyist kostet 10 $/Monat, Pay-as-you-go beginnt bei 20 $/Monat plus Nutzung." },
+      { q: "ngrok, Hookdeck CLI oder webhook.site: Was nehme ich für Webhooks auf localhost?", a: "ngrok ist ein allgemeiner Tunnel. Du meldest dich mit einem Authtoken an, startest ngrok http 3000, und sein lokaler Inspector spielt Requests erneut ab. Das Hookdeck CLI startet hookdeck listen 3000 hinter einer Hookdeck-Source-URL, legt ein Gastkonto an, wenn du dich nicht anmeldest, und behält die Events für Retries im Hookdeck-Dashboard. Das webhook.site CLI (whcli forward) leitet Requests an eine webhook.site-URL per WebSocket an localhost weiter und braucht einen API-Key, wenn die URL zu einem Konto gehört. hook0 listen 3000 braucht kein Konto und nutzt ein Relay, das du selbst hosten kannst, verarbeitet aber nur Webhooks." },
       { q: 'Wie empfange ich Webhooks auf localhost mit Hook0?', a: 'Installiere das CLI und starte hook0 listen 3000. Es gibt eine öffentliche URL auf play.hook0.com aus. Trag diese URL beim Anbieter oder in einer Hook0-Subscription ein, dann wird jede Anfrage an localhost:3000 weitergeleitet und im Terminal-Dashboard angezeigt.' },
       { q: 'Brauche ich ein Konto für hook0 listen?', a: 'Nein. Das CLI erzeugt ein Token auf deinem Rechner und verbindet sich mit dem öffentlichen Relay. Ein Hook0-Konto brauchst du nur, um Events über die Hook0-API zu senden, zum Beispiel mit hook0 event send.' },
       { q: 'Kann ich das Hook0-Relay selbst hosten?', a: 'Ja. Der Relay-Server liegt unter SSPL-1.0 mit einem Helm-Chart im Hook0-Repository. Starte deine Instanz und richte das CLI mit --relay-url darauf. Füge --insecure hinzu, wenn sie ein selbstsigniertes Zertifikat nutzt.' },
@@ -71,12 +73,15 @@ module.exports = {
     competitors: ['ngrok'],
     scope: 'Diese Seite vergleicht, wie beide Tools Webhooks während der Entwicklung auf einem lokalen Rechner empfangen. Die Angaben zu ngrok stammen von seiner öffentlichen Preisseite und Dokumentation. Die Angaben zu Hook0 stammen aus dem Quellcode von CLI und Relay sowie aus der CLI-Referenz.',
     sources: [
-      { label: 'ngrok Preise', url: 'https://ngrok.com/pricing', consulted: '2026-10-06' },
+      { label: 'ngrok Preise', url: 'https://ngrok.com/pricing', consulted: '2026-12-14' },
       { label: 'ngrok Share-Localhost-Quickstart', url: 'https://ngrok.com/docs/share-localhost/quickstart', consulted: '2026-10-06' },
       { label: 'ngrok Aktion verify-webhook', url: 'https://ngrok.com/docs/traffic-policy/actions/verify-webhook/', consulted: '2026-10-06' },
       { label: 'Hook0-CLI-Referenz', url: 'https://documentation.hook0.com/reference/cli', consulted: '2026-10-06' },
+      { label: "ngrok, What is ngrok? (Englisch)", url: "https://ngrok.com/docs/what-is-ngrok", consulted: "2026-12-14" },
+      { label: "Hookdeck-CLI-Dokumentation (Englisch)", url: "https://hookdeck.com/docs/cli", consulted: "2026-12-14" },
+      { label: "webhook.site-CLI-Dokumentation (Englisch)", url: "https://docs.webhook.site/cli.html", consulted: "2026-12-14" },
     ],
-    updated: '2026-10-06',
+    updated: '2026-12-14',
   },
   related: {
     h2: 'Verwandte Seiten',

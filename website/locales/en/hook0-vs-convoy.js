@@ -1,13 +1,13 @@
 // Per-page strings for hook0-vs-convoy (EN base).
-// Facts refreshed 2026-09-29 against the Convoy competitor snapshot:
-// Convoy is ACTIVE (v26.8.0 on 2026-09-28, daily commits, ~2,875 stars), licensed
-// Elastic License v2.0 (not MPL-2.0). Pricing rechecked 2026-10-15 on getconvoy.io/pricing:
+// Facts refreshed 2026-12-12 against GitHub and getconvoy.io:
+// Convoy is ACTIVE (v26.11.0 on 2026-12-08, ~2,900 stars), licensed
+// Elastic License v2.0 (not MPL-2.0). Pricing rechecked 2026-12-12 on getconvoy.io/pricing:
 // Cloud Pro $99/month flat (25 events/s, 7-day retention), Cloud Premium $499/month,
 // US or EU region picked at signup, 14-day trial; self-hosted Premium $999/month.
 module.exports = {
   pageTitle: 'Hook0 vs Convoy: Webhook Platforms Compared (2026)',
-  pageDescription: 'Compare Hook0 (Rust, SSPL-1.0, EU-hosted cloud from €59/month) and Convoy (Go, Elastic License v2.0, cloud from $99/month). Features, licensing and pricing side by side.',
-  pageModified: '2026-10-15',
+  pageDescription: 'Hook0 vs Convoy, checked December 2026: Rust vs Go, SSPL vs Elastic License, cloud from €59 vs $99/month. Plus where Hookdeck fits next to both.',
+  pageModified: '2026-12-12',
   breadcrumb: 'Hook0 vs Convoy',
   tldr: {
     h2: 'The Short Answer',
@@ -58,19 +58,22 @@ module.exports = {
       { q: 'Does Convoy have a managed cloud?', a: "Yes. Convoy Cloud has a 14-day trial (1 project, 100 events per day), then Pro at $99/month flat for 25 events per second and Premium at $499/month with custom rate limits. You pick a US or an EU region at signup. Hook0's managed cloud is EU-hosted from the free tier onward, with paid plans at €59 and €190 per month." },
       { q: 'How do Hook0 and Convoy compare on pricing?', a: "Self-hosted, both servers are free, but Convoy's Premium features cost $999/month while the Hook0 server ships every feature. In the cloud, Convoy charges a flat price per throughput tier: $99/month for 25 events per second, $499/month for custom limits. Hook0 Cloud is free up to 100 events a day, then €59/month for 30,000 events a day and €190/month for 100,000, with overage billed per event. At a steady high volume Convoy Pro can cost less; for a small or growing volume, and for a free tier that never expires, Hook0 costs less." },
       { q: 'How do Hook0 and Convoy compare on performance?', a: 'Hook0 is written in Rust, so there are no garbage collection pauses. That means more predictable latency and lower memory usage under load. Convoy is written in Go, which performs well but does have GC overhead. Infrastructure-wise, both need PostgreSQL, but Convoy also requires Redis.' },
-      { q: 'What does Convoy do better than Hook0?', a: 'Convoy handles both inbound and outbound webhooks in one product, while Hook0 focuses on outbound delivery. Convoy also has a SOC 2 Type 1 attestation, more GitHub stars (~2,875), publicly referenced fintech customers, and flat throughput-based cloud plans from $99/month that some teams prefer for billing predictability.' },
-      { q: 'Is Convoy still maintained?', a: "Yes. Convoy ships 2 to 3 releases per month (v26.8.0 landed in September 2026), its blog is active and the GitHub repository has multiple regular contributors. Treat any 'Convoy is dead' claim you find online as outdated." },
+      { q: 'What does Convoy do better than Hook0?', a: 'Convoy handles both inbound and outbound webhooks in one product, while Hook0 focuses on outbound delivery. Convoy also has a SOC 2 Type 1 attestation, more GitHub stars (about 2,900), publicly referenced fintech customers, and flat throughput-based cloud plans from $99/month that some teams prefer for billing predictability.' },
+      { q: 'Is Convoy still maintained?', a: "Yes, judging by its public repository. Convoy published 9 releases between 28 September and 8 December 2026 (the latest is v26.11.0), and 15 commits from 3 authors landed between 12 November and 9 December, most of them from one maintainer. Some competitor pages say the company behind Convoy has wound down. We cannot check a vendor's staffing, so read the release history yourself before you decide." },
+      { q: 'How do I move from Convoy to Hook0?', a: "Map one model onto the other. A Convoy project becomes a Hook0 application, each Convoy endpoint and its subscription becomes a Hook0 subscription (a target URL plus the event types it receives), and Convoy event types become Hook0 event types. Then point your producer at Hook0's event API instead of Convoy's. The signature scheme changes too: Hook0 signs each delivery with HMAC-SHA256 in an X-Hook0-Signature header, so every receiver updates its verification code at cutover. Hook0 only sends webhooks: if Convoy also receives incoming webhooks for you, keep that part on a separate tool." },
+      { q: 'Convoy or Hookdeck: which one fits?', a: "Convoy is one gateway that receives and sends webhooks, and you can self-host its Community edition for free. Hookdeck splits the job in two products: the Event Gateway receives webhooks from providers such as Stripe or GitHub and is a closed-source managed service from $0 to $499/month, while Outpost sends webhooks to your customers, is Apache-2.0 and runs self-hosted or managed at $10 per million events. If you only need to send events to your users' endpoints, compare Convoy's outgoing side, Outpost and Hook0. Hook0 covers that direction only, self-hosts with PostgreSQL alone and runs its cloud in France." },
     ],
   },
   comparisonSources: {
     competitors: ['Convoy'],
-    scope: 'This page compares the public plans, license and maintenance status of Hook0 and Convoy. Prices are each vendor\'s published figures; maintenance is taken from Convoy\'s public GitHub activity.',
+    scope: 'This page compares the public plans, license and maintenance status of Hook0 and Convoy, with Hookdeck facts taken from our Hook0 vs Hookdeck page. Prices are each vendor\'s published figures; maintenance is taken from Convoy\'s public GitHub activity.',
     sources: [
-      { label: 'Convoy releases on GitHub', url: 'https://github.com/frain-dev/convoy/releases', consulted: '2026-09-29' },
-      { label: 'Convoy pricing', url: 'https://www.getconvoy.io/pricing', consulted: '2026-10-15', archive: 'https://web.archive.org/web/20260604143101/https://www.getconvoy.io/pricing' },
+      { label: 'Convoy releases on GitHub', url: 'https://github.com/frain-dev/convoy/releases', consulted: '2026-12-12' },
+      { label: 'Convoy commit history on GitHub', url: 'https://github.com/frain-dev/convoy/commits/main', consulted: '2026-12-12' },
+      { label: 'Convoy pricing', url: 'https://www.getconvoy.io/pricing', consulted: '2026-12-12', archive: 'https://web.archive.org/web/20260604143101/https://www.getconvoy.io/pricing' },
       { label: 'Convoy license on GitHub', url: 'https://github.com/frain-dev/convoy/blob/main/LICENSE', consulted: '2026-10-04' },
     ],
-    updated: '2026-10-15',
+    updated: '2026-12-12',
   },
   related: {
     h2: 'Related',

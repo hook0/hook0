@@ -5,8 +5,7 @@ module.exports = {
   pageTitle: 'Gebaut, um zu bleiben, das Hook0-Manifest | Hook0',
   pageDescription: '100% bootstrappt, kein VC-Funding, keine Exit-Strategie. Hook0 dient dir über Jahrzehnte, nachhaltig und Open Source (SSPL-1.0).',
   hero: {
-    badge: '100% bootstrappt',
-    badgeNote: 'Kein VC, keine Exit-Strategie, keine Kompromisse',
+    fundingNote: 'Kein VC, keine Exit-Strategie, keine Kompromisse.',
     titleBefore: 'Gebaut, um zu bleiben',
     titleAccent: 'Das Hook0-Manifest',
     subtitle: 'In einer Zeit, in der Software Wegwerfware ist und Startups über Nacht kollabieren, bauen wir etwas anderes. Hook0 ist so konzipiert, dass es dir heute, morgen und über Jahrzehnte dient.',
