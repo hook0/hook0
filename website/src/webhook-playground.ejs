@@ -25,16 +25,13 @@ if (locals.i18nHelpers && locals.pageLang) {
 
     <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-24 text-center">
         <div class="animate-on-scroll">
-            <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-green-500/10 border border-green-500/20 text-green-400 text-sm font-medium mb-8">
-                <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
-                <%= t.hero.badge %>
-            </span>
             <h1 class="text-display font-bold text-white mb-6">
                 <%= t.hero.titleBefore %> <span class="text-gradient-primary"><%= t.hero.titleAccent %></span>
             </h1>
-            <p class="text-xl text-gray-300 max-w-2xl mx-auto mb-10">
+            <p class="text-xl text-gray-300 max-w-2xl mx-auto mb-4">
                 <%= t.hero.subtitle %>
             </p>
+            <p class="text-base font-medium text-green-400 mb-10"><%= t.hero.badge %></p>
             <div class="flex flex-col sm:flex-row gap-4 justify-center">
                 <a href="https://play.hook0.com" target="_blank" rel="noopener" class="btn btn--primary btn--lg" onclick="trackEvent('CTA', 'Click', 'Open Playground')">
                     <%= t.hero.ctaPrimary %>

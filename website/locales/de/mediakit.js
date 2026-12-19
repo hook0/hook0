@@ -9,10 +9,6 @@ module.exports = {
   pageDescription: 'Alles, was du brauchst, um Hook0 in deinen Publikationen vorzustellen. Lade unsere Logos herunter, lerne unsere Marke kennen und entdecke das Team hinter Hook0.',
   pageModified: '2026-06-27',
   hero: {
-    badge: {
-      label: 'Presseressourcen',
-      text: 'Markenmaterialien und Guidelines',
-    },
     titleBefore: 'Media Kit',
     titleAccent: 'Markenressourcen',
     description: 'Alles, was du brauchst, um Hook0 in deinen Publikationen vorzustellen. Lade unsere Logos herunter, lerne unsere Marke kennen und entdecke das Team hinter Hook0.',

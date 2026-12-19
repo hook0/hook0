@@ -47,8 +47,7 @@ module.exports = {
   // New localized pages ship at most two per day, so a provider whose FR/DE
   // file already exists in locales/ may still have no entry here: no entry, no page.
   'stripe-webhook-tester': { fr: 'testeur-webhook-stripe', de: 'stripe-webhook-tester' },
-  // FR/DE ready in locales/: fr 'testeur-webhook-github', de 'github-webhook-tester'.
-  'github-webhook-tester': {},
+  'github-webhook-tester': { fr: 'testeur-webhook-github', de: 'github-webhook-tester' },
   // FR/DE ready in locales/: fr 'testeur-webhook-shopify', de 'shopify-webhook-tester'.
   'shopify-webhook-tester': {},
   // Localized on measured vocabulary rather than on a literal translation: FR

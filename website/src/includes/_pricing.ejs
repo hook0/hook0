@@ -26,10 +26,6 @@ if (locals.i18nHelpers && locals.pageLang) {
 
             function _display(newModel) {
                 container.dataset.destination = newModel;
-
-                const url = new URL(window.location);
-                url.searchParams.set(QUERYSTRING_KEY, newModel);
-                history.pushState({}, null, url);
             }
 
             document.querySelectorAll('.pricing-toggle-btn').forEach(function (link) {
@@ -38,10 +34,19 @@ if (locals.i18nHelpers && locals.pageLang) {
                     e.stopImmediatePropagation();
                     const target = this.dataset.target;
                     _display(target);
+                    // replaceState: switching the table is not a navigation, so the
+                    // Back button must leave the page instead of undoing the toggle.
+                    const url = new URL(window.location);
+                    url.searchParams.set(QUERYSTRING_KEY, target);
+                    history.replaceState(history.state, '', url);
                 });
             });
 
-            _display(getDestination() || destination.CLOUD);
+            // The URL is only read on load: a plain visit keeps its clean URL.
+            const requested = getDestination();
+            if (requested === destination.CLOUD || requested === destination.ONPREMISE) {
+                _display(requested);
+            }
         });
     })();
 </script>
@@ -64,7 +69,7 @@ if (locals.i18nHelpers && locals.pageLang) {
     }
 </style>
 
-<section class="relative py-24 sm:py-32 overflow-hidden pricing">
+<section class="relative py-24 sm:py-32 overflow-hidden pricing" data-destination="cloud">
     <!-- Background -->
     <div class="absolute inset-0 bg-gradient-to-b from-surface-primary via-indigo-950/30 to-surface-primary"></div>
     <div class="absolute inset-0 grid-pattern opacity-20"></div>
@@ -74,7 +79,6 @@ if (locals.i18nHelpers && locals.pageLang) {
         <!-- Section Header (hidden when included from dedicated pricing page) -->
         <% if (!locals.hidePricingHeader) { %>
         <div class="section__header animate-on-scroll">
-            <span class="section__eyebrow"><%= __cp ? __cp.eyebrow : 'Pricing' %></span>
             <h2 class="section__title"><%= __cp ? __cp.h2 : 'Hook0 Pricing' %></h2>
             <p class="section__description">
                 <%= __cp ? __cp.sub : "Choose the plan that's right for you, and start sending webhooks now" %>
@@ -223,12 +227,10 @@ if (locals.i18nHelpers && locals.pageLang) {
                 </div>
 
                 <!-- Pro Plan (Featured) -->
-                <div class="animate-on-scroll pricing-card pricing-card--featured flex flex-col pt-6">
-                    <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-10">
-                        <span class="px-4 py-1.5 rounded-full bg-indigo-500 text-white text-xs font-semibold whitespace-nowrap"><%= __cp ? __cp.mostPopular : 'Most Popular' %></span>
-                    </div>
+                <div class="animate-on-scroll pricing-card pricing-card--featured flex flex-col">
                     <div class="pricing-card__header">
                         <h3 class="pricing-card__name"><%= __cp ? __cp.planNamePro : 'Pro' %></h3>
+                        <p class="mt-1 text-sm font-semibold text-indigo-300 text-left"><%= __cp ? __cp.mostPopular : 'Most popular' %></p>
                         <p class="pricing-card__description"><%= __cp ? __cp.proDescription : 'Unleash your data connectivity along with enterprise features and better support.' %></p>
                         <div class="pricing-card__price">
                             <span class="amount">€190</span>
@@ -399,12 +401,10 @@ if (locals.i18nHelpers && locals.pageLang) {
                 </div>
 
                 <!-- Pro On-Premise Plan -->
-                <div class="animate-on-scroll pricing-card pricing-card--featured flex flex-col pt-6">
-                    <div class="absolute -top-3 left-1/2 -translate-x-1/2 z-10">
-                        <span class="px-4 py-1.5 rounded-full bg-indigo-500 text-white text-xs font-semibold whitespace-nowrap"><%= __cp ? __cp.recommended : 'Recommended' %></span>
-                    </div>
+                <div class="animate-on-scroll pricing-card pricing-card--featured flex flex-col">
                     <div class="pricing-card__header">
                         <h3 class="pricing-card__name"><%= __cp ? __cp.planNamePro : 'Pro' %></h3>
+                        <p class="mt-1 text-sm font-semibold text-indigo-300 text-left"><%= __cp ? __cp.recommended : 'Recommended' %></p>
                         <p class="pricing-card__description"><%= __cp ? __cp.onPremiseProDescription : 'We deploy a dedicated Hook0 instance to your environment and help you maintain/update it.' %></p>
                         <div class="pricing-card__price">
                             <span class="amount">€1,000</span>

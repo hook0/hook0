@@ -58,6 +58,12 @@ module.exports = {
       { label: 'Replay a delivery', value: 'Recent Deliveries, then Redeliver, resends a payload from the past 3 days.' },
     ],
     note: 'Read the raw body and the <code>X-Hub-Signature-256</code> value in the tester, then reproduce the HMAC in your own code to confirm it matches.',
+    sample: {
+      h3: 'Check your verifier against GitHub\'s test values',
+      intro: 'A Node.js check that compares in constant time. Run it on the test values GitHub publishes before you point a live webhook at it.',
+      code: "const crypto = require('node:crypto');\n\nfunction verifyGitHub(rawBody, signatureHeader, secret) {\n  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody).digest('hex');\n  const a = Buffer.from(expected);\n  const b = Buffer.from(signatureHeader || '');\n  return a.length === b.length && crypto.timingSafeEqual(a, b);\n}",
+      test: 'With the secret <code>It\'s a Secret to Everybody</code> and the payload <code>Hello, World!</code>, GitHub expects <code>sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17</code>. If your function returns false on these values, the bug is in your code, not in the delivery.',
+    },
   },
   faq: {
     items: [

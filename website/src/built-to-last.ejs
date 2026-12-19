@@ -19,17 +19,6 @@ var t = locals.t;
     <div class="blur-circle blur-circle--indigo w-64 h-64 bottom-20 left-1/2 opacity-30"></div>
 
     <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-32 text-center">
-        <!-- Badge -->
-        <div class="animate-on-scroll inline-flex items-center gap-3 px-1 pr-4 py-1 rounded-full
-                    bg-white/5 border border-white/10 backdrop-blur-sm mb-8">
-            <span class="px-3 py-1 text-xs font-semibold tracking-wide bg-green-500 text-white rounded-full">
-                <%= t.hero.badge %>
-            </span>
-            <span class="text-sm text-gray-300">
-                <%= t.hero.badgeNote %>
-            </span>
-        </div>
-
         <!-- Headline -->
         <h1 class="animate-on-scroll text-display-xl text-white mb-6">
             <%= t.hero.titleBefore %>
@@ -39,6 +28,9 @@ var t = locals.t;
         <!-- Description -->
         <p class="animate-on-scroll text-body-lg text-gray-400 max-w-3xl mx-auto">
             <%= t.hero.subtitle %>
+        </p>
+        <p class="animate-on-scroll mt-4 text-body-lg text-gray-300 max-w-3xl mx-auto">
+            <%= t.hero.fundingNote %>
         </p>
 
         <!-- Trust Metrics -->
@@ -70,7 +62,6 @@ var t = locals.t;
 
     <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="animate-on-scroll text-center mb-16">
-            <span class="section__eyebrow"><%= t.mission.eyebrow %></span>
             <h2 class="section__title"><%= t.mission.h2 %></h2>
         </div>
 
@@ -107,7 +98,6 @@ var t = locals.t;
 
     <div class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="animate-on-scroll text-center mb-16">
-            <span class="section__eyebrow"><%= t.principles.eyebrow %></span>
             <h2 class="section__title"><%= t.principles.h2 %></h2>
         </div>
 

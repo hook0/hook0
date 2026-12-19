@@ -5,8 +5,7 @@ module.exports = {
   pageTitle: 'Built to Last | Open-Source Webhook Infrastructure - Hook0',
   pageDescription: '100% bootstrapped, no VC funding, no exit strategy. Hook0 is built to serve you today, tomorrow, and for decades to come. Our commitment to sustainable open-source software.',
   hero: {
-    badge: '100% Bootstrapped',
-    badgeNote: 'No VC, No Exit Strategy, No Compromises',
+    fundingNote: 'No VC, no exit strategy, no compromises.',
     titleBefore: 'Built to Last',
     titleAccent: 'The Hook0 Manifesto',
     subtitle: "In an era where software is disposable and startups collapse overnight, we're building something different. Hook0 is designed to serve you today, tomorrow, and for decades to come.",

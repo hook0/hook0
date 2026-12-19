@@ -5,8 +5,6 @@ module.exports = {
   pageDescription: 'Plateforme webhooks gratuite, open source (SSPL-1.0). Un appel API, on gère relances, signatures HMAC et monitoring. Sans carte bancaire.',
   pageModified: '2026-07-16',
   hero: {
-    badgePillBootstrapped: '100% bootstrappé',
-    badgeOpenSource: 'Hook0 est open source',
     headlineLine1: 'Webhooks',
     headlineLine2: 'en tant que service',
     description: "Hook0 est une plateforme Webhooks-as-a-Service open source qui rend l'envoi de webhooks simple pour les développeurs. Un appel API, et Hook0 prend en charge la délivrabilité, les relances, la sécurité et plus encore.",
@@ -16,6 +14,7 @@ module.exports = {
     trustNoCard: 'Sans carte bancaire',
     trustHostedEurope: 'Hébergé en France (UE)',
     trustGdpr: 'Conçu pour le RGPD',
+    trustOpenSource: 'Open source, 100 % bootstrappé',
     scrollLabel: 'Scroller',
     socialProductHuntAlt: 'Hook0 sur Product Hunt',
     socialGithubStars: 'Étoiles GitHub',

@@ -5,8 +5,7 @@ module.exports = {
   pageTitle: 'Construit pour durer, le manifeste Hook0 | Hook0',
   pageDescription: '100% bootstrappé, zéro VC, zéro exit. Hook0 est bâti pour te servir pour les décennies à venir. Open source (SSPL-1.0).',
   hero: {
-    badge: '100% bootstrappé',
-    badgeNote: 'Pas de VC, pas d\'exit, pas de compromis',
+    fundingNote: 'Pas de VC, pas d\'exit, pas de compromis.',
     titleBefore: 'Construit pour durer',
     titleAccent: 'Le manifeste Hook0',
     subtitle: 'À une époque où le logiciel est jetable et où les startups disparaissent du jour au lendemain, on construit autre chose. Hook0 est conçu pour te servir aujourd\'hui, demain, et pour les décennies à venir.',

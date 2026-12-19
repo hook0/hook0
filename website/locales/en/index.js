@@ -9,8 +9,6 @@ module.exports = {
   pageDescription: 'Free webhook platform with HMAC signatures, configurable retries, and delivery monitoring. Self-host the SSPL code or use our EU-hosted cloud. No credit card.',
   pageModified: '2026-07-16',
   hero: {
-    badgePillBootstrapped: '100% Bootstrapped',
-    badgeOpenSource: 'Hook0 is Open-Source',
     headlineLine1: 'Webhooks',
     headlineLine2: 'As A Service',
     description: 'Hook0 is an Open-Source Webhooks-as-a-service (WaaS) that makes it easy for developers to send webhooks. Developers make one API call, and Hook0 takes care of deliverability, retries, security, and more.',
@@ -20,6 +18,7 @@ module.exports = {
     trustNoCard: 'No Credit Card',
     trustHostedEurope: 'Hosted in France (EU)',
     trustGdpr: 'Built for GDPR',
+    trustOpenSource: 'Open source, 100% bootstrapped',
     scrollLabel: 'Scroll',
     socialProductHuntAlt: 'Hook0 on Product Hunt',
     socialGithubStars: 'GitHub Stars',

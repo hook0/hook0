@@ -8,10 +8,6 @@ module.exports = {
   pageTitle: 'Hook0 - Media Kit - Brand Assets & Press Resources',
   pageDescription: 'Everything you need to feature Hook0 in your publications. Download our logos, learn about our brand, and discover the team behind Hook0.',
   hero: {
-    badge: {
-      label: 'Press Resources',
-      text: 'Brand Assets & Guidelines',
-    },
     titleBefore: 'Media Kit',
     titleAccent: 'Brand Resources',
     description: 'Everything you need to feature Hook0 in your publications. Download our logos, learn about our brand, and discover the team behind Hook0.',

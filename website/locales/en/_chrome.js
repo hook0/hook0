@@ -281,7 +281,7 @@ module.exports = {
       cloudSub: 'Hook0 as a service, managed by our team',
       onPremiseH3: 'On-Premise',
       onPremiseSub: 'Your dedicated Hook0 instance',
-      mostPopular: 'Most Popular',
+      mostPopular: 'Most popular',
       recommended: 'Recommended',
       whatsIncluded: "What's included",
       whatsNotIncluded: "What's not included",

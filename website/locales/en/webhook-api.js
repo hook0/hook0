@@ -74,7 +74,7 @@ module.exports = {
       },
       {
         "title": "Open-source SDKs",
-        "body": "JavaScript/TypeScript, Python, Go, Rust, Java, Kotlin, C#, PHP, Ruby, Lua and Zig. Generated from the OpenAPI spec, so the client and the API stay in sync."
+        "body": "JavaScript/TypeScript, Python, Go, Rust, Java, Kotlin, C#, PHP, Ruby, Lua and Zig. Generated from the OpenAPI spec, so the client and the API stay in sync. The Zig SDK speaks plain HTTP: it targets a self-hosted instance and refuses the https URL of Hook0 Cloud."
       },
       {
         "title": "Free tier, no gates",
@@ -108,7 +108,7 @@ module.exports = {
       },
       {
         "q": "What SDKs are available for the Hook0 webhook API?",
-        "a": "Hook0 maintains 11 official SDKs: JavaScript/TypeScript, Python, Go, Rust, Java, Kotlin, C#, PHP, Ruby, Lua and Zig. Each installs from its language's package registry (Zig from a tagged archive), sends events and verifies webhook signatures. The REST API is fully documented in the API reference, so any HTTP client works too."
+        "a": "Hook0 maintains 11 official SDKs: JavaScript/TypeScript, Python, Go, Rust, Java, Kotlin, C#, PHP, Ruby, Lua and Zig. Each installs from its language's package registry (Zig from a tagged archive), sends events and verifies webhook signatures. The Zig SDK speaks plain HTTP only, so it works with a self-hosted instance, not with the https URL of Hook0 Cloud. The REST API is fully documented in the API reference, so any HTTP client works too."
       },
       {
         "q": "Is the webhook API rate-limited?",
