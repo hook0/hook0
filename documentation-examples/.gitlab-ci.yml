@@ -35,6 +35,8 @@ documentation.examples:
         - clients/**/*
         # The checker itself.
         - documentation-examples/**/*
+        # What is done to LuaRocks before the Lua pages can install their linter with it.
+        - ci/patch-luarocks-mirror-fallback.sh
         - .gitlab-ci.yml
   variables:
     # Where the toolchains this image does not carry are unpacked.
@@ -170,6 +172,8 @@ documentation.examples:
     - fetch "https://luarocks.org/releases/luarocks-${LUAROCKS_VERSION}.tar.gz" /tmp/luarocks.tar.gz
     - verify /tmp/luarocks.tar.gz "$LUAROCKS_SHA256"
     - mkdir -p /tmp/luarocks-src && tar -xzf /tmp/luarocks.tar.gz -C /tmp/luarocks-src --strip-components 1
+    # Without this a single failed rock download crashes LuaRocks instead of reaching a mirror.
+    - sh ci/patch-luarocks-mirror-fallback.sh /tmp/luarocks-src/src/luarocks/fetch.lua
     - cd /tmp/luarocks-src && ./configure --prefix="$TOOLCHAINS/luarocks" --with-lua="$TOOLCHAINS/lua" --lua-version=5.4 >/dev/null
     - make --directory /tmp/luarocks-src install >/dev/null
     - cd "$CI_PROJECT_DIR" && ln -sf "$TOOLCHAINS/luarocks/bin/luarocks" /usr/local/bin/luarocks
