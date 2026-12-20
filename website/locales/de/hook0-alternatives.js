@@ -5,7 +5,7 @@
 module.exports = {
   pageTitle: 'Hook0-Alternativen (2026), ehrlicher Vergleich | Hook0',
   pageDescription: 'Du suchst Hook0-Alternativen? Vergleich Hook0, Svix, Hookdeck und Convoy Seite an Seite zu Lizenzierung, Selbst-Hosting, Preis und Funktionen.',
-  pageModified: '2026-11-24',
+  pageModified: '2026-12-05',
   breadcrumb: 'Hook0-Alternativen',
   tldr: {
     h2: 'Kurz gesagt',
@@ -32,18 +32,20 @@ module.exports = {
       { criteria: 'HMAC-Signaturen', hook0Html: 'Enthalten (alle Tarife)', svixHtml: 'Enthalten', hookdeckHtml: 'Nur Verifizierung', convoyHtml: 'Enthalten' },
       { criteria: 'Wiederholungslogik', hook0Html: 'Konfigurierbar pro Abonnement (schnelle + langsame Phasen)', svixHtml: 'Automatische Wiederholungen', hookdeckHtml: 'Automatische Wiederholungen', convoyHtml: 'Automatische Wiederholungen' },
       { criteria: 'Finanzierung', hook0Html: '100% bootstrappt', svixHtml: '17 Mio. $ VC-finanziert', hookdeckHtml: '3,5 Mio. $ VC-finanziert', convoyHtml: 'VC-finanziert' },
-      { criteria: 'Datenhosting', hook0Html: 'Europa (Clever Cloud FR, CDN Cloudflare USA) oder Selbst-Hosting', svixHtml: 'EU- und US-Regionen oder Selbst-Hosting', hookdeckHtml: 'In Kanada, EU-Region verfügbar', convoyHtml: 'Nur Selbst-Hosting' },
+      { criteria: 'Datenhosting', hook0Html: 'Europa (Clever Cloud FR, CDN Cloudflare USA) oder Selbst-Hosting', svixHtml: 'EU- und US-Regionen oder Selbst-Hosting', hookdeckHtml: 'In Kanada, EU-Region verfügbar', convoyHtml: 'Cloud oder Selbst-Hosting' },
       { criteria: 'Typ', hook0Html: 'Vollständige Webhook-Plattform', svixHtml: 'Webhook-Plattform (Open Core)', hookdeckHtml: 'Webhook-Gateway + Zustell-Engine Outpost', convoyHtml: 'Webhook-Plattform' },
     ],
   },
   whatTheyLeftOut: {
     eyebrow: 'Das ganze Bild',
     h2: 'Was ihre Vergleichsseite dir nicht sagt',
-    sub: 'Hookdeck hat eine Seite « Hook0-Alternativen » publiziert. Wir freuen uns über die Aufmerksamkeit. Hier ist, was sie weggelassen haben.',
+    sub: 'Hookdeck und Svix haben jeweils eine Seite « Hook0-Alternativen » publiziert. Wir freuen uns über die Aufmerksamkeit. Hier ist, was sie weggelassen haben.',
     cards: [
       { title: '« Hook0 ist nur HTTPS »', body: 'Ja, und das ist ein Feature, keine Einschränkung. Webhook-Payloads über reines HTTP zu senden bedeutet, dass die Daten deiner Kunden im Klartext durchs Netz wandern. Jedes ernsthafte Produktivsystem nutzt HTTPS. Wir erzwingen es, weil Sicherheit nicht optional ist.', color: 'green' },
       { title: '« Kein veröffentlichtes SLA »', body: 'Hook0 Cloud Enterprise enthält ein massgeschneidertes SLA mit dediziertem Support. Wenn Verfügbarkeitsgarantien wichtig sind, ist das der schnellste Weg, ohne eigene Infrastruktur, ohne Ops-Team. Hook0 ist auch Open Source (SSPL-1.0), also hast du immer die Option, selbst zu hosten, wenn deine Compliance-Anforderungen es verlangen.', color: 'indigo' },
       { title: '« Preise sind unklar »', body: 'Unsere Preise sind öffentlich und Event-basiert, ab 59 €/Monat in der Cloud, ohne Verkaufsgespräch und ohne « Kontakt »-Mauer. Zur Einordnung: Svix ist bis 50.000 Nachrichten pro Monat kostenlos, danach startet Basic bei 20 $/Monat und Professional bei 490 $/Monat, Enterprise auf Anfrage (svix.com/pricing, abgerufen am 2026-11-24).', color: 'green' },
+      { title: '« Nur SDKs für TypeScript und Rust »', body: 'Hook0 veröffentlicht offizielle SDKs für 11 Sprachen: JavaScript/TypeScript, Python, Go, Ruby, PHP, C#, Java, Kotlin, Rust, Lua und Zig, alle unter MIT-Lizenz. Jedes hat seine Installationsanleitung und Beispiele in der <a href="https://documentation.hook0.com/reference/sdk/" class="underline hover:text-green-300">SDK-Dokumentation</a>.', color: 'indigo' },
+      { title: '« Tägliche Event-Obergrenzen »', body: 'Jeder Tarif enthält ein tägliches Event-Volumen, aber in den Bezahltarifen werden zusätzliche Events nie blockiert: Sie werden pro Event abgerechnet (0,003 € bei Startup, 0,0001 € bei Pro), sodass eine Lastspitze die Zustellung nie stoppt. Nur der kostenlose Developer-Tarif hält an seinem Limit an. Die Tarife beginnen bei 59 €/Monat, ohne Verkaufsgespräch; siehe die <a href="/de/preise" class="underline hover:text-green-300">Preisseite</a>.', color: 'green' },
       { title: 'Finanzierungsmodell', body: 'Hookdeck hat 3,5 Mio. $ in VC eingesammelt, Svix 17 Mio. $, und Convoy ist VC-finanziert; Hook0 ist zu 100% bootstrappt und nimmt kein externes Kapital. Bootstrappte und VC-finanzierte Anbieter folgen unterschiedlichen Anreizen, Kundenumsatz gegenüber Investorenrendite, was bei der Wahl eines langfristigen Anbieters zu bedenken ist.', color: 'indigo' },
     ],
   },
@@ -61,7 +63,7 @@ module.exports = {
     h2: 'Häufige Fragen',
     items: [
       { q: 'Was sind die besten Hook0-Alternativen?', a: 'Die Haupt-Alternativen zu Hook0 sind Svix (Open Core, MIT-Kern mit geschlossenen Enterprise-Funktionen, VC-finanziert), Hookdeck (kanadisches Unternehmen: das Event Gateway für die Ingestion bleibt geschlossen und nur in der Cloud, während Outpost, seine Zustell-Engine, Apache-2.0 und selbst hostbar ist) und Convoy (quelloffen verfügbar unter der Elastic License 2.0, wie Hook0s SSPL-1.0, aktiv gepflegt vom Unternehmen frain-dev, VC-finanziert). Jede löst einen anderen Teil des Webhook-Problems. Hook0 ist Open Source (SSPL-1.0), bootstrappt und kostenlos selbst-hostbar.' },
-      { q: 'Ist Hookdeck besser als Hook0?', a: 'Hookdeck ist ein Webhook-Gateway, es proxyt bestehende Webhooks für Zuverlässigkeit. Hook0 ist eine Webhook-Plattform, es sendet Webhooks für dich mit Wiederholungen, Signaturen und Abonnenten-Verwaltung. Sie lösen verschiedene Probleme. Wenn du Webhooks zu deinem Produkt hinzufügen musst, ist Hook0 das richtige Tool.' },
+      { q: 'Ist Hookdeck besser als Hook0?', a: 'Hookdeck hat zwei Produkte: das Event Gateway, ein geschlossenes Cloud-Gateway für Webhooks, die du empfängst, und Outpost, eine Engine unter Apache-2.0 für Webhooks, die du sendest. Hook0 ist eine einzige Plattform für den Webhook-Versand, mit Wiederholungen, Signaturen, Abonnenten-Portal und Zustellprotokollen, und derselbe Code läuft in der verwalteten EU-Cloud und auf deinen eigenen Servern. Wenn du ausgehende Webhooks in dein Produkt einbauen musst, vergleiche Hook0 mit Outpost; wenn du vor allem Webhooks von Dritten empfängst, passt das Event Gateway besser.' },
       { q: 'Soll ich Svix oder Hook0 nutzen?', a: 'Beide sind Webhook-Plattformen, aber sie unterscheiden sich in Lizenzierung und Finanzierung. Svix ist Open Core (Enterprise-Features sind geschlossen) und hat 17 Mio. $ VC eingesammelt. Hook0 ist Open Source unter SSPL, bootstrappt, und bietet kostenloses Selbst-Hosting. Wenn dir Anbieter-Unabhängigkeit und langfristige Preisstabilität wichtig sind, ist Hook0 die sicherere Wahl.' },
       { q: 'Was kostet Hook0?', a: 'Hook0 hat einen kostenlosen Tarif ohne Kreditkarte. Hook0 ist auch Open Source und selbst-hostbar für Compliance-Anforderungen. Hook0 Cloud ergänzt um verwaltete Infrastruktur, EU-Hosting, automatische Updates und Priority-Support. Bezahlte Tarife starten bei 59 €/Monat mit Event-basierter Abrechnung.' },
       { q: 'Skaliert Hook0?', a: 'Ja. Die Architektur von Hook0 unterstützt nur PostgreSQL für Einfachheit oder Pulsar + S3 für hohen Durchsatz. Cloud-Kunden verarbeiten Millionen Events pro Tag. Dieselbe Architektur läuft identisch im Selbst-Hosting.' },
@@ -78,7 +80,7 @@ module.exports = {
       { label: "Convoy Releases auf GitHub", url: "https://github.com/frain-dev/convoy/releases", consulted: "2026-09-29" },
       { label: "Convoy Preise", url: "https://www.getconvoy.io/pricing", consulted: "2026-10-15", archive: "https://web.archive.org/web/20260604143101/https://www.getconvoy.io/pricing" },
     ],
-    updated: "2026-11-24",
+    updated: "2026-12-05",
   },
   related: {
     h2: 'Verwandte Themen',
