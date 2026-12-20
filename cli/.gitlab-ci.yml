@@ -113,7 +113,7 @@ cli.build:linux-arm64:
     ARTIFACT_NAME: linux-arm64
     CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
   before_script:
-    - apt-get update && apt-get install -y gcc-aarch64-linux-gnu
+    - apt-get -o Acquire::Retries=5 update && apt-get -o Acquire::Retries=5 install -y --fix-missing gcc-aarch64-linux-gnu
 
 cli.build:darwin-amd64:
   extends: .cli-build-template
@@ -147,7 +147,7 @@ cli.build:windows-amd64:
     SUFFIX: ".exe"
     ARTIFACT_NAME: windows-amd64.exe
   before_script:
-    - apt-get update && apt-get install -y mingw-w64
+    - apt-get -o Acquire::Retries=5 update && apt-get -o Acquire::Retries=5 install -y --fix-missing mingw-w64
     - rustup target add x86_64-pc-windows-gnu
 
 # =============================================================================
