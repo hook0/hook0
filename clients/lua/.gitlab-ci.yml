@@ -20,10 +20,14 @@ clients.lua.check:
         # here and dictated by the corpus every SDK reads, so a verdict edited there has to face
         # this client rather than the one language whoever edited it happened to be reading.
         - clients/conformance/**/*
+        - ci/patch-luarocks-mirror-fallback.sh
         - .gitlab-ci.yml
   before_script:
     - lua -v
     - luarocks --version
+    # The image's LuaRocks crashes on a failed download instead of reaching a mirror, and every
+    # `install` below downloads.
+    - sh ci/patch-luarocks-mirror-fallback.sh "$(lua -e 'print(assert(package.searchpath("luarocks.fetch", package.path)))')"
     # `luasocket` and `luasec` are the two runtime dependencies this rock declares — a socket is the
     # one thing Lua's standard library cannot open at all — and they are built from source here,
     # which is what the compiler and the headers are for. Everything else the SDK needs, JSON and
