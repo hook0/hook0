@@ -44,6 +44,7 @@ fn run(root: &Path) -> Result<u32, String> {
     for df in &dockerfiles {
         let rel = df.strip_prefix(root).unwrap_or(df);
         let body = fs::read_to_string(df).map_err(|e| format!("read {}: {e}", df.display()))?;
+        issues += check_caddy_base_is_patched(rel, &body);
         issues += report_workspace_coverage(rel, &body, &members);
         issues += check_dockerignore_consistency(root, df, rel, &body);
         issues += check_release_base_is_patched(rel, &body);
@@ -100,6 +101,38 @@ fn read_workspace_members(root: &Path) -> Result<BTreeSet<String>, String> {
         }
     }
     Ok(out)
+}
+
+/// A Caddy image carries the Alpine fixes released after its base was cut only if the build applies
+/// them, and the base is only the one that was scanned if it is named by digest.
+fn check_caddy_base_is_patched(rel: &Path, body: &str) -> u32 {
+    let Some(base) = body
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("FROM "))
+        .next_back()
+        .filter(|base| base.starts_with("caddy:"))
+    else {
+        return 0;
+    };
+    let mut issues = 0u32;
+    if !base.contains("@sha256:") {
+        eprintln!(
+            "[FAIL] {} does not pin its base `{base}` by digest",
+            rel.display()
+        );
+        issues += 1;
+    }
+    let upgrades = body
+        .lines()
+        .any(|l| !l.trim_start().starts_with('#') && l.contains("apk --no-cache upgrade"));
+    if !upgrades {
+        eprintln!(
+            "[FAIL] {} does not run `apk --no-cache upgrade`, so fixes newer than its base are left out",
+            rel.display()
+        );
+        issues += 1;
+    }
+    issues
 }
 
 fn find_dockerfiles(root: &Path) -> Vec<PathBuf> {
@@ -544,5 +577,26 @@ mod tests {
                 rel.display()
             );
         }
+    }
+
+    #[test]
+    fn a_caddy_base_left_unpatched_or_unpinned_is_reported() {
+        let rel = Path::new("frontend/Dockerfile.release");
+        let upgrade = "RUN apk --no-cache upgrade\n";
+        let pinned = "FROM caddy:2@sha256:0000\n";
+
+        assert_eq!(
+            check_caddy_base_is_patched(rel, &format!("{pinned}{upgrade}")),
+            0
+        );
+        assert_eq!(check_caddy_base_is_patched(rel, pinned), 1);
+        assert_eq!(
+            check_caddy_base_is_patched(rel, &format!("FROM caddy:2\n{upgrade}")),
+            1
+        );
+        assert_eq!(
+            check_caddy_base_is_patched(rel, &format!("{pinned}  # {upgrade}")),
+            1
+        );
     }
 }

@@ -15,6 +15,7 @@ validate.dockerfiles:
         - .gitlab-ci.yml
   script:
     - rustc --version && cargo --version
+    - cargo test --release -p validate-dockerfiles
     - cargo run --release -p validate-dockerfiles
 
 lint.dockerfiles:
