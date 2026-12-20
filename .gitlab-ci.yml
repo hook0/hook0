@@ -26,7 +26,7 @@ variables:
   # release — which is what lets them sit on one classpath.
   JAVA_VERSION: "21"
   PHP_VERSION: "8.4-cli-trixie"
-  DOTNET_VERSION: "8.0"
+  DOTNET_VERSION: "10.0"
   # Lua ships no image of its own, so this pins the interpreter, the rock manager beside it and the
   # distribution all three, which is what the other language jobs get from an official image.
   LUA_VERSION: "5.4.8-luarocks-trixie"
