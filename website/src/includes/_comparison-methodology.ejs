@@ -35,15 +35,47 @@ if (m && ml) {
         <div class="animate-on-scroll card card--glow p-8">
             <p class="text-gray-400"><%= m.scope %></p>
 
-            <h3 class="text-sm font-semibold text-gray-300 uppercase tracking-wider mt-8 mb-4"><%= ml.sourcesLabel %></h3>
-            <ul class="space-y-3">
-                <% m.sources.forEach(function (s) { %>
-                <li class="text-gray-400">
-                    <a href="<%= s.url %>" target="_blank" rel="noopener nofollow" class="text-indigo-400 hover:text-indigo-300 underline"><%= s.label %></a>
-                    <span class="text-gray-500"> (<%= ml.consultedWord %> <%= s.consulted %><% if (s.archive) { %>, <a href="<%= s.archive %>" target="_blank" rel="noopener nofollow" class="underline hover:text-gray-300"><%= ml.archiveWord %></a><% } %>)</span>
-                </li>
-                <% }); %>
-            </ul>
+            <%#
+              Collapsed by default and marked data-nosnippet: the list stays in the
+              served HTML (crawlable, and the proof a comparative claim needs) but a
+              search engine never shows a competitor quote as our snippet. A link to
+              #sources or #source-<n> opens the block (script below); without JS a
+              click on the summary opens it.
+            %>
+            <details id="sources" class="comparison-sources mt-8" data-nosnippet>
+                <summary class="flex items-center justify-between gap-4 cursor-pointer text-sm font-semibold text-gray-300 hover:text-white transition-colors">
+                    <span><%= ml.sourcesLabel %> (<%= m.sources.length %>)</span>
+                    <svg class="comparison-sources__chevron w-4 h-4 text-gray-400 transition-transform duration-300" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                    </svg>
+                </summary>
+                <ul class="space-y-3 mt-4">
+                    <% m.sources.forEach(function (s, i) { %>
+                    <li id="source-<%= i + 1 %>" class="text-gray-400">
+                        <a href="<%= s.url %>" target="_blank" rel="noopener nofollow" class="text-indigo-400 hover:text-indigo-300 underline"><%= s.label %></a>
+                        <span class="text-gray-500"> (<%= ml.consultedWord %> <%= s.consulted %><% if (s.archive) { %>, <a href="<%= s.archive %>" target="_blank" rel="noopener nofollow" class="underline hover:text-gray-300"><%= ml.archiveWord %></a><% } %>)</span>
+                    </li>
+                    <% }); %>
+                </ul>
+            </details>
+            <script>
+            (function () {
+                function openTarget(hash) {
+                    if (!hash || hash.length < 2) return;
+                    var el;
+                    try { el = document.getElementById(decodeURIComponent(hash.slice(1))); } catch (e) { return; }
+                    var d = el && el.closest('details');
+                    if (d && !d.open) { d.open = true; el.scrollIntoView(); }
+                }
+                openTarget(location.hash);
+                window.addEventListener('hashchange', function () { openTarget(location.hash); });
+                // Same-hash clicks fire no hashchange, so catch in-page links too.
+                document.addEventListener('click', function (e) {
+                    var a = e.target.closest && e.target.closest('a[href^="#"]');
+                    if (a) openTarget(a.getAttribute('href'));
+                });
+            })();
+            </script>
 
             <p class="text-sm text-gray-500 mt-8 pt-6 border-t border-white/10">
                 <%= ml.disclaimerBefore %><%= names %><%= ml.disclaimerAfter %>
