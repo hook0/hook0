@@ -1,5 +1,4 @@
 ARG NODE_VERSION=24
-ARG CADDY_VERSION=2.11
 
 FROM node:${NODE_VERSION} AS build
 WORKDIR /app
@@ -9,9 +8,10 @@ COPY frontend/ ./
 RUN --mount=type=bind,source=mediakit,target=/mediakit \
     rm -rf -- dist/ && npm ci && npm run build
 
-FROM caddy:${CADDY_VERSION}
+FROM caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
 RUN sed -i '/file_server/i try_files {path} /index.html' /etc/caddy/Caddyfile
-RUN apk --no-cache add curl
+RUN apk --no-cache upgrade \
+    && apk --no-cache add curl
 COPY --from=build /app/dist /usr/share/caddy/
 
 COPY frontend/scripts/docker-entrypoint.sh /docker-entrypoint.sh
