@@ -742,6 +742,29 @@
   }
 
   // --------------------------------------------
+  // COMPARISON SOURCES (collapsed <details>)
+  // --------------------------------------------
+  .comparison-sources {
+    summary {
+      list-style: none;
+      min-height: 44px; // Touch target
+      &::-webkit-details-marker {
+        display: none;
+      }
+    }
+
+    &[open] .comparison-sources__chevron {
+      transform: rotate(180deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .comparison-sources__chevron {
+        transition: none;
+      }
+    }
+  }
+
+  // --------------------------------------------
   // EXPANDABLE USE CASES
   // --------------------------------------------
   .use-case-detail {
