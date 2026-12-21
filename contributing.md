@@ -13,7 +13,7 @@ our way of saying: **Thank you!**
 
 ```sh
 # Clone the repository
-git clone https://gitlab.com/hook0/hook0.git
+git clone https://github.com/hook0/hook0.git
 
 # Navigate to the project directory
 cd hook0
@@ -73,7 +73,7 @@ Examples of behavior that contributes to creating a positive environment include
 ### Reporting Bugs
 
 If you happen to run into a bug, please post an Issue on our main GitHub Issue board:
-https://gitlab.com/hook0/hook0/-/issues
+https://github.com/hook0/hook0/issues
 
 Please be as explicit and detailed as you can in the bug report. The more information available, the easier it is for
 other contributors to help you find the solution or fix. Consider adding a schema snapshot file, or a database dump.
@@ -81,7 +81,7 @@ other contributors to help you find the solution or fix. Consider adding a schem
 ### Leaving Feedback
 
 If you have a great idea for an improvement of the platform, or any other feedback, please make sure to open a new
-Issue: https://gitlab.com/hook0/hook0/-/issues
+Issue: https://github.com/hook0/hook0/issues
 
 ### Document the Project
 
@@ -93,7 +93,7 @@ corner on every documentation page)!
 
 The Hook0 community is growing quickly, which also means there's more and more people that have questions. Helping
 out your fellow developers by answering questions on [Discord](https://www.hook0.com/community) or
-[Gitlab issues](https://gitlab.com/hook0/hook0/-/issues/?sort=milestone_due_desc&state=opened&label_name%5B%5D=Community%3A%3Acontribution&first_page_size=20)
+[GitHub issues](https://github.com/hook0/hook0/issues)
 is a great way to help the
 project.
 
