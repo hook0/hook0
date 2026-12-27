@@ -279,6 +279,92 @@ Verified 2026-12-18 against the advisory text and the lockfile.
 """
 
 [[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+ignoreUntil = "2027-03-31T00:00:00Z"
+reason = """
+domutils 3.2.2 and 2.8.0 (fixed in 4.1.0): findOne(), existsOne() and getElementById() overflow the
+call stack on deeply nested documents. A denial of service needs a crafted, pathologically nested
+document handed to the parser. In documentation/package-lock.json the copies are 3.2.2 (cheerio,
+cheerio-select, css-select, htmlparser2 and the docusaurus-search-local cheerio) and 2.8.0
+(renderkid), all reached only by the Docusaurus build and the local search indexer, which parse the
+HTML this repository generates itself; nothing parses third-party markup at runtime and none of it
+ships in the built site. Every parent pins domutils ^3 or ^2, so the major 4 bump is not reachable by
+a lockfile update or a safe override. Drop this entry, and the five domutils entries below, once
+cheerio, css-select and renderkid accept domutils 4.1.0.
+
+Verified 2026-12-23 against the advisory text and the lockfile (advisories published 2026-12-22).
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+ignoreUntil = "2027-03-31T00:00:00Z"
+reason = """
+domutils 3.2.2 and 2.8.0 (fixed in 4.1.0): removeSubsets() burns excessive CPU on documents with many
+nodes. Same copies, parents and build-time-only use as GHSA-42h4-gpjh-8xhf above; drop it with that
+entry.
+
+Verified 2026-12-23 against the advisory text and the lockfile.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+ignoreUntil = "2027-03-31T00:00:00Z"
+reason = """
+domutils 3.2.2 and 2.8.0 (fixed in 4.1.0): getFeed() multiplies media objects for nested feed items.
+Nothing here reads a feed from untrusted input. Same copies, parents and build-time-only use as
+GHSA-42h4-gpjh-8xhf above; drop it with that entry.
+
+Verified 2026-12-23 against the advisory text and the lockfile.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+ignoreUntil = "2027-03-31T00:00:00Z"
+reason = """
+domutils 3.2.2 and 2.8.0 (fixed in 4.1.0): text extraction overflows the call stack on deeply nested
+documents. Same copies, parents and build-time-only use as GHSA-42h4-gpjh-8xhf above; drop it with
+that entry.
+
+Verified 2026-12-23 against the advisory text and the lockfile.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+ignoreUntil = "2027-03-31T00:00:00Z"
+reason = """
+domutils 3.2.2 and 2.8.0 (fixed in 4.1.0): comparing the positions of deeply nested nodes takes
+quadratic time. Same copies, parents and build-time-only use as GHSA-42h4-gpjh-8xhf above; drop it
+with that entry.
+
+Verified 2026-12-23 against the advisory text and the lockfile.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+ignoreUntil = "2027-03-31T00:00:00Z"
+reason = """
+domutils 3.2.2 (fixed in 4.1.0): find() and findAll() take quadratic time on deeply nested documents.
+Same copies, parents and build-time-only use as GHSA-42h4-gpjh-8xhf above; drop it with that entry.
+
+Verified 2026-12-23 against the advisory text and the lockfile.
+"""
+
+[[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84"
+ignoreUntil = "2027-03-31T00:00:00Z"
+reason = """
+parse5 7.3.0 (fixed in 8.1.1): incorrect low-surrogate pairing lets a crafted document cause a denial
+of service. The 7.3.0 copy in documentation/package-lock.json comes from cheerio (^7), the
+docusaurus-search-local cheerio and parse5-htmlparser2-tree-adapter / parse5-parser-stream (^7); the
+hast-util-raw copy is already on 8.1.1. It is reached only by the Docusaurus build and the local
+search indexer, which parse the HTML this repository generates itself, never untrusted input, and it
+does not ship in the built site. cheerio 1.x pins parse5 ^7, so no lockfile update reaches 8. Drop
+this entry once cheerio accepts parse5 8.1.1.
+
+Verified 2026-12-23 against the advisory text and the lockfile.
+"""
+
+[[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
 ignoreUntil = "2026-12-31T00:00:00Z"
 reason = """
