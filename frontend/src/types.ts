@@ -255,7 +255,7 @@ export interface paths {
     put?: never;
     /**
      * Email verification
-     * @description Verify the email of a user.
+     * @description Verify the email of a user, who proves they own the account with its password, and open a session.
      */
     post: operations['auth.verify_email'];
     delete?: never;
@@ -923,6 +923,7 @@ export interface components {
       new_password: string;
     };
     EmailVerificationPost: {
+      password: string;
       token: string;
     };
     EnvVarMetadata: {

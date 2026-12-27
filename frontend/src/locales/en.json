@@ -179,12 +179,18 @@
     "verifyEmail": {
       "backToLogin": "Back to sign in",
       "error": "Verification failed",
-      "invalidToken": "Invalid token",
+      "invalidToken": "This page needs your verification link",
+      "password": "Password",
+      "passwordPlaceholder": "Enter your password",
       "redirecting": "Redirecting to dashboard...",
-      "title": "Verifying your email",
-      "tokenRequired": "Token is required to verify email",
+      "setPassword": "Didn't choose a password? Set one",
+      "submit": "Verify email",
+      "subtitle": "Enter the password chosen at sign-up to activate your account",
+      "title": "Verify your email",
+      "tokenRequired": "Open the link from your verification email again — this page does not keep it after a refresh. If the link has expired, sign in to get a new one.",
       "verified": "Email verified",
-      "verifying": "Verifying your email..."
+      "verifying": "Verifying your email...",
+      "wrongPassword": "That is not the password chosen at sign-up. Try again, or set a new one with the link below."
     }
   },
   "breadcrumbs": {

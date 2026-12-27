@@ -4,8 +4,8 @@ import { Client } from "pg";
 /**
  * Email verification helper for E2E tests.
  *
- * In CI, we use direct database verification for reliability.
- * Locally with docker-compose, Mailpit can also be used.
+ * Users are verified directly in the database; Mailpit is read by the tests
+ * that are about the emails themselves.
  */
 
 const MAILPIT_URL = process.env.MAILPIT_URL || "http://localhost:8025";
@@ -103,78 +103,20 @@ function extractVerificationToken(content: string): string | null {
 }
 
 /**
- * Verify user email via Mailpit (email-based verification).
- * In CI, uses database verification directly for reliability.
- * Locally, tries Mailpit first, then falls back to database.
- * Returns the organization ID for the user.
+ * Get a freshly registered user past email verification, for the tests that are not about it.
+ *
+ * It goes through the database, locally as in CI. The link alone no longer verifies an account: the
+ * endpoint asks for the password too, which the callers do not hand over. The specs that are about
+ * verification drive the real link and the real page: verify-email-auto-login.spec.ts and
+ * resend-verification.spec.ts.
  */
 export async function verifyEmailViaMailpit(
-  request: APIRequestContext,
+  _request: APIRequestContext,
   email: string,
-  organizationId?: string,
-  maxWaitMs = 10000
+  organizationId?: string
 ): Promise<VerificationResult> {
-  // In CI, use database verification directly - it's the most reliable method
-  // Mailpit token verification can fail due to timing/token format issues
-  if (process.env.CI) {
-    return verifyEmailViaDatabase(email);
-  }
-
-  // Locally, try Mailpit first
-  const startTime = Date.now();
-
-  while (Date.now() - startTime < maxWaitMs) {
-    const messagesResponse = await request
-      .get(`${MAILPIT_URL}/api/v1/search?query=to:${encodeURIComponent(email)}`, {
-        timeout: 5000,
-      })
-      .catch(() => null);
-
-    if (messagesResponse && messagesResponse.ok()) {
-      const result: MailpitSearchResult = await messagesResponse.json();
-      const messages = result.messages || [];
-
-      // Take the most recent message (first in search results)
-      const userEmail = messages[0];
-
-      if (userEmail) {
-        const messageResponse = await request
-          .get(`${MAILPIT_URL}/api/v1/message/${userEmail.ID}`, { timeout: 5000 })
-          .catch(() => null);
-
-        if (messageResponse && messageResponse.ok()) {
-          const message: MailpitMessage = await messageResponse.json();
-          const content = message.HTML || message.Text || "";
-
-          // Extract token and call API directly
-          const token = extractVerificationToken(content);
-          if (token) {
-            const verifyResponse = await request.post(`${API_BASE_URL}/auth/verify-email`, {
-              data: { token },
-              timeout: 10000,
-              failOnStatusCode: false,
-            });
-            if (verifyResponse.ok()) {
-              return { organizationId: organizationId ?? null };
-            }
-            console.log(
-              `[Mailpit] verify-email API returned ${verifyResponse.status()}: ${await verifyResponse.text()}`
-            );
-          } else {
-            console.log(`[Mailpit] No token found in email content (length=${content.length})`);
-          }
-        }
-      } else {
-        console.log(`[Mailpit] No email found for ${email} among ${messages.length} messages`);
-      }
-    }
-
-    await sleep(500);
-  }
-
-  // Fallback: verify directly via database
-  console.log(`Email verification via Mailpit failed, falling back to database for ${email}`);
-  return verifyEmailViaDatabase(email);
+  const verified = await verifyEmailViaDatabase(email);
+  return { organizationId: organizationId ?? verified.organizationId };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -238,9 +180,9 @@ export async function getEmailFromMailpit(
 /**
  * Extract the email-verification token from Mailpit WITHOUT consuming it.
  *
- * Unlike verifyEmailViaMailpit — which calls the verify-email API itself and so
- * burns the token — this hands the raw token back so a browser flow can consume
- * it by visiting /verify-email?token=..., exercising the real VerifyEmail.vue
+ * Unlike verifyEmailViaMailpit — which verifies the account and so burns the
+ * token — this hands the raw token back so a browser flow can consume it by
+ * visiting /verify-email?token=..., exercising the real VerifyEmail.vue
  * auto-login path end to end. Reuses getEmailFromMailpit's polling and the
  * shared token regex; no bespoke Mailpit handling. Mailpit runs both locally and
  * in CI, so this works in both.

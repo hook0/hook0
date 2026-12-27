@@ -4,6 +4,7 @@ import { unwrapResponse } from '@/utils/unwrapResponse';
 
 type LoginResponse = components['schemas']['LoginResponse'];
 type ChangePasswordPost = components['schemas']['ChangePasswordPost'];
+type EmailVerificationPost = components['schemas']['EmailVerificationPost'];
 
 export async function deleteUser(): Promise<void> {
   return Promise.reject({
@@ -27,8 +28,13 @@ export async function changePassword(
   );
 }
 
-export async function verifyEmail(token: string): Promise<LoginResponse> {
-  return unwrapResponse(http.unauthenticated.post<LoginResponse>(`/auth/verify-email`, { token }));
+export async function verifyEmail(token: string, password: string): Promise<LoginResponse> {
+  return unwrapResponse(
+    http.unauthenticated.post<LoginResponse>(`/auth/verify-email`, {
+      token,
+      password,
+    } satisfies EmailVerificationPost)
+  );
 }
 
 /**

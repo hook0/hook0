@@ -1,20 +1,33 @@
-import { test, expect } from "@playwright/test";
-import { getVerificationTokenFromMailpit, API_BASE_URL } from "../fixtures/email-verification";
+import { test, expect, type Page } from "@playwright/test";
+import {
+  getPasswordResetTokenFromMailpit,
+  getVerificationTokenFromMailpit,
+  API_BASE_URL,
+} from "../fixtures/email-verification";
 import { fromItsOwnAddress, BACKEND_ROUNDTRIP_TIMEOUT } from "../fixtures/test-setup";
 
 /**
  * Auto-login-after-email-verification E2E guard.
  *
  * The headline UX of the auto-login feature: a freshly registered (unverified)
- * user opens the verification link and lands authenticated on the onboarding
- * wizard / dashboard WITHOUT ever touching the login form. This exercises the
- * real browser path VerifyEmail.vue -> authStore.setSession -> navigateAfterAuth.
+ * user opens the verification link, gives the password they signed up with, and
+ * lands authenticated on the onboarding wizard / dashboard WITHOUT ever touching
+ * the login form. This exercises the real browser path VerifyEmail.vue ->
+ * authStore.setSession -> navigateAfterAuth.
  *
  * The verification token is pulled straight from the email in Mailpit (the same
  * mechanism the shared fixtures use, available both locally and in CI) and is
  * consumed by the BROWSER — no API-side shortcut, no mocks — so the assertion
  * proves the end-to-end auto-login redirect.
  */
+
+/** Open a verification link and submit the password form it leads to. */
+async function openVerificationLink(page: Page, token: string, password: string): Promise<void> {
+  await page.goto(`/verify-email?token=${encodeURIComponent(token)}`);
+  await page.locator('[data-test="verify-email-password-input"]').fill(password);
+  await page.locator('[data-test="verify-email-submit-button"]').click();
+}
+
 test.describe("Email verification auto-login", () => {
   test("verifies email in the browser and lands authenticated without a manual login", async ({
     page,
@@ -42,7 +55,7 @@ test.describe("Email verification auto-login", () => {
 
     // Open the verification link in the browser — the real user path. We never
     // visit /login and never fill a login form.
-    await page.goto(`/verify-email?token=${encodeURIComponent(token)}`);
+    await openVerificationLink(page, token, password);
 
     // Auto-login lands the user straight on the wizard/dashboard, NOT the login
     // form and NOT the verify-email "Back to login" error card.
@@ -78,7 +91,7 @@ test.describe("Email verification auto-login", () => {
     expect(registerResponse.status()).toBeLessThan(400);
 
     const token = await getVerificationTokenFromMailpit(request, email, BACKEND_ROUNDTRIP_TIMEOUT);
-    await page.goto(`/verify-email?token=${encodeURIComponent(token)}`);
+    await openVerificationLink(page, token, password);
     await expect(page).toHaveURL(/\/tutorial|\/organizations|\/dashboard/, {
       timeout: BACKEND_ROUNDTRIP_TIMEOUT,
     });
@@ -94,10 +107,9 @@ test.describe("Email verification auto-login", () => {
     page,
     request,
   }) => {
-    // This is the security boundary of the feature: the link is what mints the
-    // session, so replaying one that has already been consumed — a forwarded
-    // email, a prefetching mail client, a shared inbox — must not hand anybody
-    // an account. The token is still well within its lifetime here, so
+    // The link mints a session once: replaying one that has already been
+    // consumed — a forwarded email, a shared inbox — must not hand anybody an
+    // account, not even with the right password. The token is still well within its lifetime here, so
     // what is under test is the single unverified→verified transition, not
     // expiry.
     const timestamp = Date.now();
@@ -113,7 +125,7 @@ test.describe("Email verification auto-login", () => {
     const token = await getVerificationTokenFromMailpit(request, email, BACKEND_ROUNDTRIP_TIMEOUT);
 
     // First use consumes the link and signs the user in.
-    await page.goto(`/verify-email?token=${encodeURIComponent(token)}`);
+    await openVerificationLink(page, token, password);
     await expect(page).toHaveURL(/\/tutorial|\/organizations|\/dashboard/, {
       timeout: BACKEND_ROUNDTRIP_TIMEOUT,
     });
@@ -121,7 +133,7 @@ test.describe("Email verification auto-login", () => {
     // Before dropping the session, prove the page is even reachable while
     // signed in: a guard that bounces an authenticated visitor Home would leave
     // the link unconsumed and show them nothing at all.
-    await page.goto(`/verify-email?token=${encodeURIComponent(token)}`);
+    await openVerificationLink(page, token, password);
     await expect(page.locator('[data-test="verify-email-error"]')).toBeVisible({
       timeout: BACKEND_ROUNDTRIP_TIMEOUT,
     });
@@ -136,7 +148,7 @@ test.describe("Email verification auto-login", () => {
 
     // Replay the very same link: the page must refuse it and must not land on
     // an authenticated area.
-    await page.goto(`/verify-email?token=${encodeURIComponent(token)}`);
+    await openVerificationLink(page, token, password);
     await expect(page.locator('[data-test="verify-email-error"]')).toBeVisible({
       timeout: BACKEND_ROUNDTRIP_TIMEOUT,
     });
@@ -145,7 +157,7 @@ test.describe("Email verification auto-login", () => {
     // And the API itself refuses to mint a second session for that token, which
     // is the guarantee the UI is relying on.
     const replay = await request.post(`${API_BASE_URL}/auth/verify-email`, {
-      data: { token },
+      data: { token, password },
       failOnStatusCode: false,
     });
     expect(replay.status(), "a consumed verification token must never return a session").not.toBe(
@@ -155,5 +167,70 @@ test.describe("Email verification auto-login", () => {
       (await replay.json()).id,
       "the account is verified by then, so the user must be told to sign in rather than start over"
     ).toBe("AuthEmailAlreadyVerified");
+  });
+
+  test("whoever owns the mailbox takes the account back from whoever registered it", async ({
+    page,
+    request,
+  }) => {
+    // Somebody registers an address that is not theirs. Its owner gets the
+    // verification mail, does not know the password, and sets their own: the
+    // one typed at sign-up must never open the account.
+    const timestamp = Date.now();
+    const email = `test-verify-owner-${timestamp}@hook0.local`;
+    const signUpPassword = `TestPassword123!${timestamp}`;
+    const ownerPassword = `MailboxOwner456!${timestamp}`;
+
+    const registerResponse = await request.post(`${API_BASE_URL}/register`, {
+      headers: fromItsOwnAddress(),
+      data: { email, first_name: "Test", last_name: "User", password: signUpPassword },
+    });
+    expect(registerResponse.status()).toBeLessThan(400);
+
+    const token = await getVerificationTokenFromMailpit(request, email, BACKEND_ROUNDTRIP_TIMEOUT);
+
+    // A password that is not the account's is refused under its field, and the
+    // form stays: the link still works.
+    await openVerificationLink(page, token, ownerPassword);
+    await expect(page.getByText("That is not the password chosen at sign-up")).toBeVisible({
+      timeout: BACKEND_ROUNDTRIP_TIMEOUT,
+    });
+    await expect(page.locator('[data-test="verify-email-form"]')).toBeVisible();
+
+    const loginWith = (password: string) =>
+      request.post(`${API_BASE_URL}/auth/login`, {
+        headers: fromItsOwnAddress(),
+        data: { email, password },
+        failOnStatusCode: false,
+      });
+    expect(
+      (await (await loginWith(signUpPassword)).json()).id,
+      "opening the link must not have activated the account"
+    ).toBe("AuthEmailNotVerified");
+
+    // The way in is on that same page.
+    await page.locator('[data-test="verify-email-reset-link"]').click();
+    await expect(page).toHaveURL(/\/begin-reset-password/);
+    const resetRequest = await request.post(`${API_BASE_URL}/auth/begin-reset-password`, {
+      headers: fromItsOwnAddress(),
+      data: { email },
+    });
+    expect(resetRequest.status()).toBeLessThan(400);
+    const resetToken = await getPasswordResetTokenFromMailpit(
+      request,
+      email,
+      BACKEND_ROUNDTRIP_TIMEOUT
+    );
+    await page.goto(`/reset-password?token=${encodeURIComponent(resetToken)}`);
+    await page.locator('[data-test="reset-password-new-password-input"]').fill(ownerPassword);
+    await page.locator('[data-test="reset-password-confirm-password-input"]').fill(ownerPassword);
+    await page.locator('[data-test="reset-password-submit-button"]').click();
+    await expect(page).toHaveURL(/\/login/, { timeout: BACKEND_ROUNDTRIP_TIMEOUT });
+
+    expect(
+      (await (await loginWith(signUpPassword)).json()).id,
+      "the password typed at sign-up is gone"
+    ).toBe("AuthFailedLogin");
+    expect((await loginWith(ownerPassword)).status()).toBe(201);
   });
 });

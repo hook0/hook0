@@ -102,7 +102,7 @@ function bodyWithoutPreviewLine(html: string): string {
 }
 
 test.describe("Transactional emails — design, wording, tracking", () => {
-  test("Verify email — design + Matomo + first-name personalisation", async ({ request }) => {
+  test("Verify email — design + Matomo, without the name typed at sign-up", async ({ request }) => {
     const timestamp = Date.now();
     const email = `test-verify-design-${timestamp}@hook0.local`;
     const firstName = "Sarah";
@@ -122,7 +122,11 @@ test.describe("Transactional emails — design, wording, tracking", () => {
     expect(message.Subject ?? "").toContain("Verify your Hook0 email");
 
     const html = message.HTML ?? "";
-    expect(html, "personalised greeting with first name").toContain(firstName);
+    // Nobody has confirmed this address yet, so the mail must not repeat free
+    // text typed by whoever registered it, next to a link that asks for a
+    // password.
+    expect(html, "the name typed at sign-up stays out").not.toContain(firstName);
+    expect(html, "which password the link asks for").toContain("the password chosen at sign-up");
     expect(html, "CTA label").toContain("Verify email");
     expect(html, "no historic typo").not.toContain("you account");
     assertCommonFooter(html, "verify_email");
@@ -132,6 +136,7 @@ test.describe("Transactional emails — design, wording, tracking", () => {
   test("Welcome — arrives after verification, links to dashboard + docs", async ({ request }) => {
     const timestamp = Date.now();
     const email = `test-welcome-design-${timestamp}@hook0.local`;
+    const password = `TestPassword123!${timestamp}`;
     const firstName = "Sarah";
 
     const registerResponse = await request.post(`${API_BASE_URL}/register`, {
@@ -140,7 +145,7 @@ test.describe("Transactional emails — design, wording, tracking", () => {
         email,
         first_name: firstName,
         last_name: "Hook0Tester",
-        password: `TestPassword123!${timestamp}`,
+        password,
       },
     });
     expect(registerResponse.status()).toBeLessThan(400);
@@ -154,7 +159,7 @@ test.describe("Transactional emails — design, wording, tracking", () => {
     const token = decodeURIComponent(tokenMatch![1].replace(/&.*$/, ""));
 
     const verifyResponse = await request.post(`${API_BASE_URL}/auth/verify-email`, {
-      data: { token },
+      data: { token, password },
     });
     expect(verifyResponse.status()).toBeLessThan(400);
 
@@ -200,7 +205,10 @@ test.describe("Transactional emails — design, wording, tracking", () => {
     const message = await getEmailFromMailpit(request, email, "Reset your Hook0 password");
     const html = message.HTML ?? "";
 
-    expect(html, "personalised greeting").toContain(firstName);
+    // Nobody has confirmed this address yet, so the name typed at sign-up stays
+    // out of this mail too.
+    expect(html, "generic greeting").toContain("Hi there,");
+    expect(html, "the name typed at sign-up stays out").not.toContain(firstName);
     expect(html, "CTA label says Reset password").toContain("Reset password");
     // Anti-regression: the legacy template shipped a "Verify email" button on
     // the reset-password mail.
