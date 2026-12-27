@@ -44,13 +44,13 @@ rustls = { version = "0.23", default-features = false, features = ["std", "tls12
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
-tokio = { version = "1.54", features = ["full"] }
+tokio = { version = "1.55", features = ["full"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 toml = "1.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2.5"
-uuid = { version = "1.29", features = ["v4", "serde"] }
+uuid = { version = "1.30", features = ["v4", "serde"] }
 
 [features]
 default = ["tui"]
