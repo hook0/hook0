@@ -280,7 +280,7 @@ pub fn account(api: &str, mailpit: &str, nonce: &str) -> Result<Account, Error> 
         "verifying the account's email",
         &format!("{api}/auth/verify-email"),
         None,
-        json!({ "token": token }),
+        json!({ "token": token, "password": password }),
     )?;
     let access_token = string(&session, "access_token", "verifying the account's email")?;
 

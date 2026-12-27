@@ -50,11 +50,11 @@ Hook0 sends a verification email before you can log in. In local development, em
 
 1. Open Mailpit at `http://localhost:8025`
 2. Find the verification email sent to your address
-3. Click the verification link in the email
+3. Click the verification link in the email, and enter the password you registered with
 
 ## Access
 
-Clicking the verification link signs you in and lands you on the dashboard at
+Verifying your address signs you in and lands you on the dashboard at
 `http://localhost:8001`. Later on, log in there directly.
 
 ## Receiving Webhooks on Localhost

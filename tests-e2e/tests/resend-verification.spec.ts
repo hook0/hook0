@@ -440,7 +440,7 @@ test.describe("Resend verification email", () => {
     // And that fresh link completes the account, so the login they attempted now
     // works.
     const verifyResponse = await request.post(`${API_BASE_URL}/auth/verify-email`, {
-      data: { token: tokenFrom(emails[0].html) },
+      data: { token: tokenFrom(emails[0].html), password },
       failOnStatusCode: false,
     });
     expect(verifyResponse.status(), "the recovered link must complete verification").toBeLessThan(
@@ -532,7 +532,7 @@ test.describe("Resend verification email", () => {
 
     // The freshly delivered link must verify the account for real.
     const verifyResponse = await request.post(`${API_BASE_URL}/auth/verify-email`, {
-      data: { token: tokenFrom(emails[0].html) },
+      data: { token: tokenFrom(emails[0].html), password },
       failOnStatusCode: false,
     });
     expect(verifyResponse.status(), "the resent link must complete verification").toBeLessThan(400);

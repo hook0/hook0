@@ -55,6 +55,11 @@ pub struct EmailVerificationPost {
     // A bearer credential: `secret_token` bounds it without echoing it back.
     #[validate(custom(function = "crate::validators::secret_token"))]
     token: String,
+    // The password chosen at sign-up: opening the link proves control of the
+    // mailbox, not that this person is the one who registered the address. See
+    // `LoginPost::password` for the bounds.
+    #[validate(custom(function = "crate::validators::secret"))]
+    password: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, Apiv2Schema, Validate)]
@@ -350,13 +355,16 @@ enum SessionGrant {
         token_id: Uuid,
         session_id: Uuid,
     },
-    /// The caller presented a valid email verification link of the user. Still
-    /// holds if the account is not verified yet: checking that and spending the
-    /// link are one statement, in the transaction that mints the pair, so a mint
-    /// that fails leaves the link usable. No revocation takes a verification
-    /// back: what keeps the pair it mints current is only that the user and
-    /// their roles are read under the lock.
-    EmailVerification { user_id: Uuid },
+    /// The caller presented a valid email verification link of the user, and
+    /// proved they know the password whose hash was `verified_hash` when they
+    /// were checked. Still holds if the account is not verified yet and that is
+    /// still the stored hash: checking both and spending the link are one
+    /// statement, in the transaction that mints the pair, so a mint that fails
+    /// leaves the link usable.
+    EmailVerification {
+        user_id: Uuid,
+        verified_hash: String,
+    },
 }
 
 impl SessionGrant {
@@ -364,7 +372,7 @@ impl SessionGrant {
         match self {
             Self::Password { user_id, .. }
             | Self::Refresh { user_id, .. }
-            | Self::EmailVerification { user_id } => *user_id,
+            | Self::EmailVerification { user_id, .. } => *user_id,
         }
     }
 
@@ -381,20 +389,21 @@ impl SessionGrant {
     /// the lock (`None` if the account is gone). For a password or a refresh it
     /// is the very one the caller gets when the same check fails before the lock
     /// is even taken, so the two cannot be told apart. For an email verification
-    /// it says whether the account is already verified (the link was used,
-    /// "sign in") or gone ("start over"); that leaks nothing, since the valid
-    /// signature already proves the caller holds a link issued for that user.
+    /// it says whether the account is already verified ("sign in"), gone ("start
+    /// over"), or neither, which leaves a password replaced since it was
+    /// checked; that leaks nothing, since the valid signature already proves the
+    /// caller holds a link issued for that user.
     fn refusal(&self, user: Option<&UserLookup>) -> Hook0Problem {
         match self {
             Self::Password { .. } => Hook0Problem::AuthFailedLogin,
             Self::Refresh { .. } => Hook0Problem::AuthInvalidBiscuit,
-            Self::EmailVerification { .. } => {
-                if user.is_some_and(|user| user.email_verified_at.is_some()) {
+            Self::EmailVerification { .. } => match user {
+                Some(user) if user.email_verified_at.is_some() => {
                     Hook0Problem::AuthEmailAlreadyVerified
-                } else {
-                    Hook0Problem::AuthEmailExpired
                 }
-            }
+                Some(_) => Hook0Problem::AuthFailedLogin,
+                None => Hook0Problem::AuthEmailExpired,
+            },
         }
     }
 }
@@ -404,10 +413,9 @@ impl SessionGrant {
 /// This is the only way a session is minted. It runs in its own transaction,
 /// under [`lock_user_sessions`], so it is ordered against every revocation of
 /// the user's sessions:
-/// - a revocation that committed first is seen here: a password grant fails on
-///   the replaced hash, a refresh grant on the expired token, and whatever is
-///   minted carries the roles read after it (an email verification grant has
-///   nothing a revocation can take back, so it relies on that alone);
+/// - a revocation that committed first is seen here: a password or an email
+///   verification grant fails on the replaced hash, a refresh grant on the
+///   expired token, and whatever is minted carries the roles read after it;
 /// - a revocation that waits for this transaction expires the pair it minted.
 async fn do_login(
     db: &PgPool,
@@ -496,18 +504,24 @@ async fn grant_still_holds(
             .await?;
             Ok(rotated.rows_affected() == 1)
         }
-        SessionGrant::EmailVerification { user_id } => {
+        SessionGrant::EmailVerification {
+            user_id,
+            verified_hash,
+        } => {
             // The `email_verified_at IS NULL` guard makes the link single use: a
             // replay (double click, back button, forwarded copy) matches nothing
-            // and mints nothing.
+            // and mints nothing. The `password` guard refuses a password that was
+            // replaced after the handler checked it.
             let verified = query!(
                 "
                     UPDATE iam.user
                     SET email_verified_at = statement_timestamp()
                     WHERE user__id = $1
                         AND email_verified_at IS NULL
+                        AND password = $2
                 ",
                 user_id,
+                verified_hash,
             )
             .execute(&mut **tx)
             .await?;
@@ -695,7 +709,7 @@ pub async fn logout(
 
 #[api_v2_operation(
     summary = "Email verification",
-    description = "Verify the email of a user.",
+    description = "Verify the email of a user, who proves they own the account with its password, and open a session.",
     operation_id = "auth.verify_email",
     consumes = "application/json",
     produces = "application/json",
@@ -718,18 +732,54 @@ pub async fn verify_email(
         })?;
 
     if let Ok(token) = authorize_email_verification(&token) {
+        struct Account {
+            password_hash: String,
+            email_verified_at: Option<DateTime<Utc>>,
+        }
+
+        let account = query_as!(
+            Account,
+            "
+                SELECT password AS password_hash, email_verified_at
+                FROM iam.user
+                WHERE user__id = $1
+            ",
+            &token.user_id,
+        )
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(Hook0Problem::AuthEmailExpired)?;
+
+        // A replayed link gets its answer without paying for a hash.
+        if account.email_verified_at.is_some() {
+            return Err(Hook0Problem::AuthEmailAlreadyVerified);
+        }
+
+        // The link alone must not activate the account. Anyone can register an
+        // address that is not theirs, with a password they know; the person who
+        // receives the mail would then open that account to them. Asking for the
+        // password takes both halves: whoever registered never sees the link,
+        // and whoever owns the mailbox does not know the password. The mailbox
+        // owner gets in with a password reset, which replaces that password.
+        //
+        // Nothing is written on a wrong password, so the link stays usable.
+        if !verify_password(account.password_hash.clone(), body.password, token.user_id).await? {
+            return Err(Hook0Problem::AuthFailedLogin);
+        }
+
         // Verify the account and open a session right away, so the user lands
         // authenticated on the wizard instead of being bounced to the login
         // form. Both happen in one transaction, under the user's session lock
         // (see `SessionGrant::EmailVerification`): a session that cannot be
         // minted (lock timeout, database error) rolls the verification back, and
-        // the same link works on retry. A replayed link, or one whose account is
-        // gone, is refused there and mints nothing.
+        // the same link works on retry. A link replayed, or a password replaced,
+        // since the checks above is refused there and mints nothing.
         let session = do_login(
             &state.db,
             &state.biscuit_private_key,
             SessionGrant::EmailVerification {
                 user_id: token.user_id,
+                verified_hash: account.password_hash,
             },
         )
         .await?;
@@ -883,6 +933,7 @@ pub async fn begin_reset_password(
                 SELECT
                     user__id,
                     email,
+                    email_verified_at,
                     first_name,
                     last_name,
                     password_reset_nonce,
@@ -922,6 +973,7 @@ pub async fn begin_reset_password(
             RETURNING
                 c.user__id AS "user_id!",
                 c.email AS "email!",
+                c.email_verified_at AS "email_verified_at?",
                 c.first_name AS "first_name!",
                 c.last_name AS "last_name!",
                 u.password_reset_nonce AS "nonce!",
@@ -972,6 +1024,7 @@ pub async fn begin_reset_password(
 struct ResetPasswordClaim {
     user_id: Uuid,
     email: String,
+    email_verified_at: Option<DateTime<Utc>>,
     first_name: String,
     last_name: String,
     nonce: Uuid,
@@ -1001,17 +1054,23 @@ async fn send_reset_password_email(
 
     let address = Address::from_str(&claim.email)
         .map_err(|e| anyhow::anyhow!("could not parse the recipient address: {e}"))?;
-    let mailbox = Mailbox::new(
-        Some(format!("{} {}", claim.first_name, claim.last_name)),
-        address,
-    );
+    // Until the address is confirmed, the name is free text typed by whoever
+    // registered it, and anybody can have this mail sent there: it is left out
+    // for the reason given on `Mail::VerifyUserEmail`.
+    let (recipient_name, recipient_first_name) = match claim.email_verified_at {
+        Some(_) => (
+            Some(format!("{} {}", claim.first_name, claim.last_name)),
+            Some(claim.first_name.clone()),
+        ),
+        None => (None, None),
+    };
     let mail = Mail::ResetPassword {
-        recipient_first_name: Some(claim.first_name.clone()),
+        recipient_first_name,
         url,
     };
 
     mailer
-        .send_mail(mail, mailbox)
+        .send_mail(mail, Mailbox::new(recipient_name, address))
         .await
         .map_err(|e| anyhow::anyhow!("could not send the reset password email: {e}"))?;
     Ok(())
@@ -1161,8 +1220,6 @@ pub async fn resend_verification_email(
                 SELECT
                     user__id,
                     email,
-                    first_name,
-                    last_name,
                     email_verification_sent_at,
                     email_verification_resend_window_started_at,
                     email_verification_resend_count
@@ -1199,8 +1256,6 @@ pub async fn resend_verification_email(
             RETURNING
                 c.user__id AS "user_id!",
                 c.email AS "email!",
-                c.first_name AS "first_name!",
-                c.last_name AS "last_name!",
                 u.email_verification_sent_at AS "claimed_at!",
                 c.email_verification_sent_at AS "previous_sent_at?",
                 c.email_verification_resend_window_started_at AS "previous_window_started_at?",
@@ -1260,8 +1315,6 @@ pub async fn resend_verification_email(
 struct ResendClaim {
     user_id: Uuid,
     email: String,
-    first_name: String,
-    last_name: String,
     claimed_at: DateTime<Utc>,
     previous_sent_at: Option<DateTime<Utc>>,
     previous_window_started_at: Option<DateTime<Utc>>,
@@ -1288,17 +1341,10 @@ async fn send_verification_email(
 
     let address = Address::from_str(&claim.email)
         .map_err(|e| anyhow::anyhow!("could not parse the recipient address: {e}"))?;
-    let mailbox = Mailbox::new(
-        Some(format!("{} {}", claim.first_name, claim.last_name)),
-        address,
-    );
-    let mail = Mail::VerifyUserEmail {
-        recipient_first_name: Some(claim.first_name.clone()),
-        url,
-    };
 
+    // No name, neither here nor in the mail: see `Mail::VerifyUserEmail`.
     mailer
-        .send_mail(mail, mailbox)
+        .send_mail(Mail::VerifyUserEmail { url }, Mailbox::new(None, address))
         .await
         .map_err(|e| anyhow::anyhow!("could not send the verification email: {e}"))?;
     Ok(())
@@ -1731,12 +1777,19 @@ mod password_echo_tests {
                     "password": refused,
                 })),
             ),
+            (
+                "EmailVerificationPost::password",
+                response_body::<EmailVerificationPost>(serde_json::json!({
+                    "token": "a-verification-token",
+                    "password": refused,
+                })),
+            ),
         ];
 
         // The other way in: a password refused for its length alone, with
-        // nothing else wrong with it. Only the two fields no policy sizes
-        // downstream — a login, and the current password of a change — are
-        // bounded at the field, and each is bounded by a validator of its own
+        // nothing else wrong with it. Only the fields no policy sizes
+        // downstream — a login, an email verification, and the current password
+        // of a change — are bounded at the field, by a validator of their own
         // rather than by `length`, which hands the value back. `response_body`
         // fails the test outright if the field accepts this, so this pins the
         // bound as much as it pins the silence.
@@ -1753,6 +1806,13 @@ mod password_echo_tests {
                 "LoginPost::password",
                 response_body::<LoginPost>(serde_json::json!({
                     "email": "jordanrivera801@example.com",
+                    "password": oversized,
+                })),
+            ),
+            (
+                "EmailVerificationPost::password",
+                response_body::<EmailVerificationPost>(serde_json::json!({
+                    "token": "a-verification-token",
                     "password": oversized,
                 })),
             ),
@@ -1794,6 +1854,7 @@ mod password_echo_tests {
                 "EmailVerificationPost::token",
                 response_body::<EmailVerificationPost>(serde_json::json!({
                     "token": refused,
+                    "password": "quilt lantern harbour",
                 })),
             ),
         ];
@@ -2319,6 +2380,36 @@ mod resend_verification_email_tests {
         );
     }
 
+    /// The mail a resend sends is the registration's: it must not carry the
+    /// name typed at sign-up either.
+    #[sqlx::test]
+    async fn a_resent_verification_mail_does_not_carry_the_name_typed_at_sign_up(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let email = format!("unverified-{}@example.com", Uuid::new_v4());
+        let user_id = seed_unverified_user(&pool, &email).await;
+        sqlx::query(
+            r#"UPDATE iam."user" SET first_name = 'Jordan', last_name = 'Rivera' WHERE user__id = $1"#,
+        )
+        .bind(user_id)
+        .execute(&pool)
+        .await
+        .expect("name the account");
+
+        let resp = resend_via(&pool, &smtp.connection_url, &email).await;
+        assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+        assert_eq!(smtp.wait_for(1, DETACHED_WORK_TIMEOUT).await, 1);
+
+        let message = smtp.messages().concat();
+        assert!(
+            message.contains("Hi there, confirm this address"),
+            "the mail must be readable here for its content to be checked: {message}"
+        );
+        assert!(
+            !message.contains("Jordan") && !message.contains("Rivera"),
+            "neither the headers nor the body may carry the name: {message}"
+        );
+    }
+
     /// The response for an address that matches no account is byte-for-byte
     /// identical to the response for a real unverified account: the endpoint
     /// never reveals which emails are registered.
@@ -2606,17 +2697,24 @@ mod verify_email_single_use_tests {
     use sqlx::PgPool;
     use uuid::Uuid;
 
+    /// The password every account of this module signs up with.
+    const PASSWORD: &str = "harbour quilt lantern";
+
     /// Insert a user whose email is NOT verified yet, returning its id.
     async fn seed_unverified_user(pool: &PgPool, email: &str) -> Uuid {
         let user_id = Uuid::new_v4();
+        let hash = crate::password::hash(crate::password::Checked::already_established(PASSWORD))
+            .await
+            .expect("hash the password");
         sqlx::query(
             r#"
                 INSERT INTO iam."user" (user__id, email, password, first_name, last_name)
-                VALUES ($1, $2, 'unused-hash', 'Test', 'User')
+                VALUES ($1, $2, $3, 'Test', 'User')
             "#,
         )
         .bind(user_id)
         .bind(email)
+        .bind(hash.as_str())
         .execute(pool)
         .await
         .expect("seed unverified user");
@@ -2635,10 +2733,10 @@ mod verify_email_single_use_tests {
     }
 
     /// Build a test service exposing only the verify-email endpoint against
-    /// `pool`, and POST `token` to it. The SMTP transport in `test_state` points
-    /// at a dead port, so the post-verification welcome mail, sent from a
-    /// detached task, fails in the background — verification itself still
-    /// answers, which is the behaviour under test.
+    /// `pool`, and POST `token` to it with the account's password. The SMTP
+    /// transport in `test_state` points at a dead port, so the post-verification
+    /// welcome mail, sent from a detached task, fails in the background —
+    /// verification itself still answers, which is the behaviour under test.
     async fn verify(
         pool: &PgPool,
         private_key: &biscuit_auth::PrivateKey,
@@ -2654,7 +2752,7 @@ mod verify_email_single_use_tests {
 
         let req = test::TestRequest::post()
             .uri("/api/v1/auth/verify-email")
-            .set_json(serde_json::json!({ "token": token }))
+            .set_json(serde_json::json!({ "token": token, "password": PASSWORD }))
             .to_request();
         test::call_service(&app, req).await
     }
@@ -2823,6 +2921,307 @@ mod verify_email_single_use_tests {
     }
 }
 
+/// The link and the password are both needed to activate an account: each half
+/// may be held by a different person.
+#[cfg(test)]
+mod verify_email_password_tests {
+    use crate::google_ads::test_support::{
+        seed_membership, seed_org, seed_user, some_backend_waits_on_a_lock, test_state,
+    };
+    use crate::iam::{create_email_verification_token, create_reset_password_token};
+    use actix_web::{App, http::StatusCode, test, web};
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    /// The password typed by whoever registered the address.
+    const SIGN_UP_PASSWORD: &str = "harbour quilt lantern";
+    /// The password of whoever reads the mailbox.
+    const MAILBOX_OWNER_PASSWORD: &str = "meadow anvil thimble";
+
+    macro_rules! init_api {
+        ($pool:expr, $private_key:expr) => {{
+            let state = test_state($pool.clone(), $private_key.clone(), None).await;
+            let biscuit_auth = crate::middleware_biscuit::BiscuitAuth {
+                db: $pool.clone(),
+                biscuit_private_key: $private_key.clone(),
+                master_api_key: None,
+                enable_application_secret_compatibility: true,
+            };
+
+            test::init_service(
+                App::new().app_data(web::Data::new(state)).service(
+                    web::scope("/api/v1")
+                        .service(
+                            web::scope("/auth")
+                                .route("/login", web::post().to(super::login))
+                                .route("/verify-email", web::post().to(super::verify_email))
+                                .route("/reset-password", web::post().to(super::reset_password)),
+                        )
+                        .service(
+                            web::scope("/organizations")
+                                .wrap(biscuit_auth)
+                                .route("", web::get().to(crate::handlers::organizations::list)),
+                        ),
+                ),
+            )
+            .await
+        }};
+    }
+
+    /// POST `$body` to `$path` and return the status with the parsed body
+    /// (`Null` when the response has none).
+    macro_rules! post_json {
+        ($app:expr, $path:expr, $body:expr) => {{
+            let request = test::TestRequest::post()
+                .uri($path)
+                .set_json($body)
+                .to_request();
+            let response = test::call_service(&$app, request).await;
+            let status = response.status();
+            let body = test::read_body(response).await;
+            let body = serde_json::from_slice::<serde_json::Value>(&body)
+                .unwrap_or(serde_json::Value::Null);
+            (status, body)
+        }};
+    }
+
+    async fn hash_of(password: &str) -> String {
+        crate::password::hash(crate::password::Checked::already_established(password))
+            .await
+            .expect("hash a password")
+    }
+
+    /// Insert an account nobody verified yet, holding `SIGN_UP_PASSWORD`, and
+    /// return its id and email address.
+    async fn seed_unverified_account(pool: &PgPool) -> (Uuid, String) {
+        let user_id = Uuid::new_v4();
+        let email = format!("verify-password-{user_id}@example.com");
+        sqlx::query(
+            r#"
+                INSERT INTO iam."user" (user__id, email, password, first_name, last_name)
+                VALUES ($1, $2, $3, 'Test', 'User')
+            "#,
+        )
+        .bind(user_id)
+        .bind(&email)
+        .bind(hash_of(SIGN_UP_PASSWORD).await)
+        .execute(pool)
+        .await
+        .expect("seed an unverified account");
+        (user_id, email)
+    }
+
+    async fn is_verified(pool: &PgPool, user_id: Uuid) -> bool {
+        sqlx::query_scalar(
+            r#"SELECT email_verified_at IS NOT NULL FROM iam."user" WHERE user__id = $1"#,
+        )
+        .bind(user_id)
+        .fetch_one(pool)
+        .await
+        .expect("read email_verified_at")
+    }
+
+    async fn session_tokens(pool: &PgPool, user_id: Uuid) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM iam.token WHERE user__id = $1")
+            .bind(user_id)
+            .fetch_one(pool)
+            .await
+            .expect("count the user's tokens")
+    }
+
+    fn verification_link(private_key: &biscuit_auth::PrivateKey, user_id: Uuid) -> String {
+        create_email_verification_token(private_key, user_id)
+            .expect("mint a verification link")
+            .serialized_biscuit
+    }
+
+    #[sqlx::test]
+    async fn a_link_without_a_password_verifies_nothing(pool: PgPool) {
+        let private_key = biscuit_auth::PrivateKey::new();
+        let (user_id, _) = seed_unverified_account(&pool).await;
+        let link = verification_link(&private_key, user_id);
+        let app = init_api!(pool, private_key);
+
+        for body in [
+            serde_json::json!({ "token": link }),
+            serde_json::json!({ "token": link, "password": "" }),
+        ] {
+            let (status, _) = post_json!(app, "/api/v1/auth/verify-email", &body);
+            assert!(
+                status.is_client_error(),
+                "a link with no password must be refused, got {status}"
+            );
+        }
+
+        assert!(!is_verified(&pool, user_id).await);
+        assert_eq!(session_tokens(&pool, user_id).await, 0);
+    }
+
+    /// A mistyped password costs nothing: no verification, no session, and the
+    /// link still works with the right one.
+    #[sqlx::test]
+    async fn a_wrong_password_is_refused_and_leaves_the_link_usable(pool: PgPool) {
+        let private_key = biscuit_auth::PrivateKey::new();
+        let (user_id, _) = seed_unverified_account(&pool).await;
+        let link = verification_link(&private_key, user_id);
+        let app = init_api!(pool, private_key);
+
+        let (status, problem) = post_json!(
+            app,
+            "/api/v1/auth/verify-email",
+            serde_json::json!({ "token": link, "password": MAILBOX_OWNER_PASSWORD })
+        );
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(problem["id"], "AuthFailedLogin");
+        assert!(!is_verified(&pool, user_id).await);
+        assert_eq!(session_tokens(&pool, user_id).await, 0);
+
+        let (status, _) = post_json!(
+            app,
+            "/api/v1/auth/verify-email",
+            serde_json::json!({ "token": link, "password": SIGN_UP_PASSWORD })
+        );
+        assert_eq!(status, StatusCode::CREATED);
+        assert!(is_verified(&pool, user_id).await);
+    }
+
+    /// Somebody registers an address that is not theirs, an organization
+    /// invites that address, and its owner opens the verification mail. The
+    /// person who registered must never get into the account; the owner must,
+    /// membership included.
+    #[sqlx::test]
+    async fn whoever_registered_someone_elses_address_never_gets_into_the_account(pool: PgPool) {
+        let private_key = biscuit_auth::PrivateKey::new();
+        let (user_id, email) = seed_unverified_account(&pool).await;
+        let inviter = seed_user(&pool).await;
+        let organization = seed_org(&pool, inviter).await;
+        seed_membership(&pool, user_id, organization, "editor").await;
+        let link = verification_link(&private_key, user_id);
+        let app = init_api!(pool, private_key);
+
+        // The owner of the mailbox does not know the password: their click
+        // must not open the account to the person who does.
+        let (status, problem) = post_json!(
+            app,
+            "/api/v1/auth/verify-email",
+            serde_json::json!({ "token": link, "password": MAILBOX_OWNER_PASSWORD })
+        );
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(problem["id"], "AuthFailedLogin");
+        let (_, problem) = post_json!(
+            app,
+            "/api/v1/auth/login",
+            serde_json::json!({ "email": email, "password": SIGN_UP_PASSWORD })
+        );
+        assert_eq!(
+            problem["id"], "AuthEmailNotVerified",
+            "the password typed at sign-up must still open nothing"
+        );
+
+        // Their way in is a password reset.
+        let nonce: Uuid = sqlx::query_scalar(
+            r#"SELECT password_reset_nonce FROM iam."user" WHERE user__id = $1"#,
+        )
+        .bind(user_id)
+        .fetch_one(&pool)
+        .await
+        .expect("read the reset nonce");
+        let reset_link = create_reset_password_token(&private_key, user_id, nonce)
+            .expect("mint a reset link")
+            .serialized_biscuit;
+        let (status, problem) = post_json!(
+            app,
+            "/api/v1/auth/reset-password",
+            serde_json::json!({ "token": reset_link, "new_password": MAILBOX_OWNER_PASSWORD })
+        );
+        assert_eq!(status, StatusCode::NO_CONTENT, "{problem}");
+
+        let (_, problem) = post_json!(
+            app,
+            "/api/v1/auth/login",
+            serde_json::json!({ "email": email, "password": SIGN_UP_PASSWORD })
+        );
+        assert_eq!(
+            problem["id"], "AuthFailedLogin",
+            "the reset must take the password typed at sign-up out"
+        );
+        let (_, problem) = post_json!(
+            app,
+            "/api/v1/auth/verify-email",
+            serde_json::json!({ "token": link, "password": SIGN_UP_PASSWORD })
+        );
+        assert_eq!(problem["id"], "AuthEmailAlreadyVerified");
+
+        let (status, session) = post_json!(
+            app,
+            "/api/v1/auth/login",
+            serde_json::json!({ "email": email, "password": MAILBOX_OWNER_PASSWORD })
+        );
+        assert_eq!(status, StatusCode::CREATED);
+        let access_token = session["access_token"].as_str().expect("an access token");
+        let request = test::TestRequest::get()
+            .uri("/api/v1/organizations")
+            .insert_header(("Authorization", format!("Bearer {access_token}")))
+            .to_request();
+        let organizations: serde_json::Value = test::call_and_read_body_json(&app, request).await;
+        assert_eq!(
+            organizations[0]["organization_id"],
+            serde_json::json!(organization),
+            "the owner of the address must find the organization that invited them"
+        );
+    }
+
+    /// The password is checked before the session lock is taken. If it is
+    /// replaced while the verification waits for that lock, the verification
+    /// runs after the replacement, and must not go through on the old one.
+    ///
+    /// The account is left unverified by the replacement, unlike a real reset,
+    /// so the only thing that can refuse the verification is the password.
+    #[sqlx::test]
+    async fn a_verification_ordered_after_a_password_replacement_is_refused(pool: PgPool) {
+        let private_key = biscuit_auth::PrivateKey::new();
+        let (user_id, _) = seed_unverified_account(&pool).await;
+        let link = verification_link(&private_key, user_id);
+        let replacement = hash_of(MAILBOX_OWNER_PASSWORD).await;
+        let app = init_api!(pool, private_key);
+
+        let mut change = pool.begin().await.expect("begin password replacement");
+        crate::iam::lock_user_sessions(&mut change, &user_id)
+            .await
+            .expect("take the session lock");
+        sqlx::query(r#"UPDATE iam."user" SET password = $2 WHERE user__id = $1"#)
+            .bind(user_id)
+            .bind(&replacement)
+            .execute(&mut *change)
+            .await
+            .expect("replace the password");
+
+        let ((status, problem), queued) = tokio::join!(
+            async {
+                post_json!(
+                    app,
+                    "/api/v1/auth/verify-email",
+                    serde_json::json!({ "token": link, "password": SIGN_UP_PASSWORD })
+                )
+            },
+            async {
+                let queued = some_backend_waits_on_a_lock(&pool).await;
+                change.commit().await.expect("commit password replacement");
+                queued
+            },
+        );
+
+        assert!(
+            queued,
+            "the verification must queue behind the password replacement in progress"
+        );
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(problem["id"], "AuthFailedLogin");
+        assert!(!is_verified(&pool, user_id).await);
+        assert_eq!(session_tokens(&pool, user_id).await, 0);
+    }
+}
+
 #[cfg(test)]
 mod auto_login_after_verify_tests {
     use super::*;
@@ -2830,26 +3229,34 @@ mod auto_login_after_verify_tests {
     use actix_web::{App, test, web};
     use sqlx::PgPool;
 
+    /// The password the account signs up with.
+    const PASSWORD: &str = "harbour quilt lantern";
+
     /// Insert an unverified user (`email_verified_at IS NULL`) and return its id.
     async fn seed_unverified_user(pool: &PgPool) -> Uuid {
         let user_id = Uuid::new_v4();
+        let hash = password::hash(password::Checked::already_established(PASSWORD))
+            .await
+            .expect("hash the password");
         sqlx::query(
             r#"
                 INSERT INTO iam."user" (user__id, email, password, first_name, last_name, email_verified_at)
-                VALUES ($1, $2, 'unused-hash', 'Nina', 'Verify', NULL)
+                VALUES ($1, $2, $3, 'Nina', 'Verify', NULL)
             "#,
         )
         .bind(user_id)
         .bind(format!("verify-{user_id}@example.com"))
+        .bind(hash.as_str())
         .execute(pool)
         .await
         .expect("seed unverified user");
         user_id
     }
 
-    /// Full HTTP path: clicking the verification link (POST /auth/verify-email)
-    /// returns a real session, and that session is immediately accepted by an
-    /// authenticated endpoint — the user never re-enters credentials. Replaying
+    /// Full HTTP path: opening the verification link and giving the account's
+    /// password (POST /auth/verify-email) returns a real session, and that
+    /// session is immediately accepted by an authenticated endpoint — the user
+    /// is not sent to the login form. Replaying
     /// the still-valid verification token yields no second session, proving the
     /// one-time guarantee is preserved. Drives the real handlers + biscuit auth
     /// middleware against real Postgres.
@@ -2886,10 +3293,10 @@ mod auto_login_after_verify_tests {
         )
         .await;
 
-        // 1) Click the verification link → a session is returned (201 + tokens).
+        // 1) Verify the address → a session is returned (201 + tokens).
         let verify = test::TestRequest::post()
             .uri("/api/v1/auth/verify-email")
-            .set_json(serde_json::json!({ "token": verification_token }))
+            .set_json(serde_json::json!({ "token": verification_token, "password": PASSWORD }))
             .to_request();
         let resp = test::call_service(&app, verify).await;
         assert_eq!(
@@ -2931,7 +3338,7 @@ mod auto_login_after_verify_tests {
         //    session: the one-time email_verified_at transition already happened.
         let replay = test::TestRequest::post()
             .uri("/api/v1/auth/verify-email")
-            .set_json(serde_json::json!({ "token": verification_token }))
+            .set_json(serde_json::json!({ "token": verification_token, "password": PASSWORD }))
             .to_request();
         let resp = test::call_service(&app, replay).await;
         assert_ne!(
@@ -3063,6 +3470,7 @@ mod begin_reset_password_tests {
         let claim = super::ResetPasswordClaim {
             user_id,
             email: email.clone(),
+            email_verified_at: Some(Utc::now()),
             first_name: "Test".to_owned(),
             last_name: "User".to_owned(),
             nonce: reset_nonce(&pool, user_id).await,
@@ -3233,6 +3641,67 @@ mod begin_reset_password_tests {
             smtp.wait_for(2, NO_FURTHER_SEND_WINDOW).await,
             1,
             "the unknown address is not, and the response says nothing about either"
+        );
+    }
+
+    /// Name the account and set whether its address is confirmed, ask for a
+    /// reset, and return the one mail that leaves.
+    async fn reset_mail_for_jordan_rivera(pool: &PgPool, address_confirmed: bool) -> String {
+        let smtp = FakeSmtp::start();
+        let email = format!("reset-name-{}@example.com", Uuid::new_v4());
+        let user_id = seed_account(pool, &email).await;
+        sqlx::query(
+            r#"
+                UPDATE iam."user"
+                SET first_name = 'Jordan',
+                    last_name = 'Rivera',
+                    email_verified_at = CASE WHEN $2 THEN statement_timestamp() END
+                WHERE user__id = $1
+            "#,
+        )
+        .bind(user_id)
+        .bind(address_confirmed)
+        .execute(pool)
+        .await
+        .expect("name the account");
+
+        let resp = begin_reset_via(pool, &smtp.connection_url, &email).await;
+        assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+        assert_eq!(smtp.wait_for(1, DETACHED_WORK_TIMEOUT).await, 1);
+        smtp.messages().concat()
+    }
+
+    /// Anybody can have a reset mail sent to an address they registered without
+    /// owning it. The name they typed must not reach its owner, who is also
+    /// holding a verification link that asks for a password.
+    #[sqlx::test]
+    async fn a_reset_mail_to_an_unconfirmed_address_does_not_carry_the_name_typed_at_sign_up(
+        pool: PgPool,
+    ) {
+        let message = reset_mail_for_jordan_rivera(&pool, false).await;
+
+        assert!(
+            message.contains("Hi there, someone asked"),
+            "the mail must be readable here for its content to be checked: {message}"
+        );
+        assert!(
+            !message.contains("Jordan") && !message.contains("Rivera"),
+            "neither the headers nor the body may carry the name: {message}"
+        );
+    }
+
+    /// Once the address is confirmed the name is its owner's, and stays.
+    #[sqlx::test]
+    async fn a_reset_mail_to_a_confirmed_address_greets_its_owner_by_name(pool: PgPool) {
+        let message = reset_mail_for_jordan_rivera(&pool, true).await;
+
+        assert!(
+            message.contains("Hi Jordan, someone asked"),
+            "the body must greet by first name: {message}"
+        );
+        assert!(
+            message.contains("Rivera"),
+            "the recipient header must carry the full name: {message}"
         );
     }
 

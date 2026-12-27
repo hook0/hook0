@@ -36,18 +36,23 @@ pub struct MailerSmtpConfig {
     pub sender_address: Address,
 }
 
-/// Every variant requires `recipient_first_name` to be hydrated before
-/// the mail is rendered. The field is `Option<String>` because quota mails
-/// are constructed as a *template* (one Mail value, fanned out to N admins)
-/// and the per-recipient first name is set inside the send loop. Render-time
-/// validation (see `Mail::render`) guarantees we never ship a mail with an
-/// unhydrated `{ $recipient_first_name }` placeholder.
+/// Every variant but `VerifyUserEmail` has a `recipient_first_name`. It is an
+/// `Option<String>` because quota mails are constructed as a *template* (one
+/// Mail value, fanned out to N admins) whose per-recipient first name is set
+/// inside the send loop, and because `ResetPassword` goes without one when the
+/// address is not confirmed. `Mail::render` greets with "there" when it is
+/// missing, so we never ship a mail with an unhydrated
+/// `{ $recipient_first_name }` placeholder.
 #[derive(Debug, Clone)]
 pub enum Mail {
-    VerifyUserEmail {
-        recipient_first_name: Option<String>,
-        url: Url,
-    },
+    /// Carries no name, and is addressed without one: it goes to an address
+    /// nobody has confirmed yet, and the name is free text typed by whoever
+    /// registered it. The link asks for the account's password, so a stranger
+    /// must not get to write one next to it in a mail Hook0 sends.
+    VerifyUserEmail { url: Url },
+    /// `recipient_first_name` must stay `None`, and the recipient unnamed, as
+    /// long as the address is not confirmed: anybody can have this mail sent,
+    /// so what `VerifyUserEmail` says of the name holds here too.
     ResetPassword {
         recipient_first_name: Option<String>,
         url: Url,
@@ -328,7 +333,7 @@ impl Mail {
     pub fn preheader(&self) -> &'static str {
         match self {
             Mail::VerifyUserEmail { .. } => {
-                "One click to activate your account. Link expires in 24 hours."
+                "Confirm your address to activate your account. Link expires in 24 hours."
             }
             Mail::ResetPassword { .. } => RESET_PASSWORD_PREHEADER.as_str(),
             Mail::Welcome { .. } => {
@@ -388,17 +393,12 @@ impl Mail {
         )
     }
 
-    /// Read the `recipient_first_name` from any variant. Every variant
-    /// currently requires it — kept as an accessor so a future variant
-    /// that legitimately doesn't need a recipient name can return None
-    /// without leaking the implementation.
+    /// Read the `recipient_first_name` from any variant: `None` for one that
+    /// carries no name, or whose name is not hydrated yet.
     pub fn recipient_first_name(&self) -> Option<&str> {
         match self {
-            Mail::VerifyUserEmail {
-                recipient_first_name,
-                ..
-            }
-            | Mail::ResetPassword {
+            Mail::VerifyUserEmail { .. } => None,
+            Mail::ResetPassword {
                 recipient_first_name,
                 ..
             }
@@ -557,8 +557,8 @@ impl Mail {
         // known, then cloned and hydrated per-admin inside the send loop.
         // When the name is missing (template stage, or any caller that
         // doesn't have it), fall back to a generic "there" greeting so
-        // the mail still renders cleanly as "Hi there, …". All currently
-        // shipped templates greet via a body-level "Hi {name}," so the
+        // the mail still renders cleanly as "Hi there, …". Every template
+        // that uses the name greets via a body-level "Hi {name}," so the
         // fallback reads naturally; the welcome H1 was restructured to
         // not depend on the name structurally.
         // User-controlled free-text: HTML-escape before interpolation so a name
@@ -769,8 +769,8 @@ impl Mailer {
 pub(crate) mod test_support {
     use std::io::{Read, Write};
     use std::net::{Shutdown, TcpListener, TcpStream};
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
     /// Longest a single connection is served before it is dropped, so a client
@@ -789,14 +789,15 @@ pub(crate) mod test_support {
     /// Like the fake Google Ads endpoint, it is a real socket speaking the real
     /// protocol rather than a mocked transport: the mailer under test connects,
     /// greets, and hands over a message exactly as it would to a relay. It
-    /// counts the messages it accepts so a test can tell "the mail left" from
-    /// "the mail did not leave" — the distinction the resend quota turns on.
+    /// keeps the messages it accepts so a test can tell "the mail left" from
+    /// "the mail did not leave" — the distinction the resend quota turns on —
+    /// and read what left.
     ///
     /// Dropping it stops it.
     pub(crate) struct FakeSmtp {
         /// Ready to hand to `MailerSmtpConfig::smtp_connection_url`.
         pub connection_url: String,
-        delivered: Arc<AtomicUsize>,
+        messages: Arc<Mutex<Vec<String>>>,
         stop: Arc<AtomicBool>,
     }
 
@@ -808,10 +809,10 @@ pub(crate) mod test_support {
                 .set_nonblocking(true)
                 .expect("fake smtp non-blocking");
 
-            let delivered = Arc::new(AtomicUsize::new(0));
+            let messages = Arc::new(Mutex::new(Vec::new()));
             let stop = Arc::new(AtomicBool::new(false));
             let live = Arc::new(AtomicUsize::new(0));
-            let delivered_thread = Arc::clone(&delivered);
+            let messages_thread = Arc::clone(&messages);
             let stop_thread = Arc::clone(&stop);
 
             std::thread::spawn(move || {
@@ -823,11 +824,11 @@ pub(crate) mod test_support {
                                 continue;
                             }
                             live.fetch_add(1, Ordering::Relaxed);
-                            let delivered = Arc::clone(&delivered_thread);
+                            let messages = Arc::clone(&messages_thread);
                             let stop = Arc::clone(&stop_thread);
                             let live = Arc::clone(&live);
                             std::thread::spawn(move || {
-                                serve(stream, &delivered, &stop);
+                                serve(stream, &messages, &stop);
                                 live.fetch_sub(1, Ordering::Relaxed);
                             });
                         }
@@ -844,14 +845,29 @@ pub(crate) mod test_support {
 
             Self {
                 connection_url: format!("smtp://{addr}"),
-                delivered,
+                messages,
                 stop,
             }
         }
 
         /// How many messages this server has accepted so far.
         pub fn delivered(&self) -> usize {
-            self.delivered.load(Ordering::Relaxed)
+            self.messages
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .len()
+        }
+
+        /// The messages accepted so far, headers and body, as they were sent
+        /// except that quoted-printable soft line breaks are joined, so a test
+        /// can look for a sentence without knowing where it was wrapped.
+        pub fn messages(&self) -> Vec<String> {
+            self.messages
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .map(|message| message.replace("=\r\n", ""))
+                .collect()
         }
 
         /// Wait until at least `n` messages have been accepted, or `timeout`
@@ -877,7 +893,7 @@ pub(crate) mod test_support {
 
     /// Speak SMTP on one accepted connection until the client quits, the server
     /// is stopped, or the connection outlives its budget.
-    fn serve(mut stream: TcpStream, delivered: &AtomicUsize, stop: &AtomicBool) {
+    fn serve(mut stream: TcpStream, messages: &Mutex<Vec<String>>, stop: &AtomicBool) {
         // Short read timeout so an idle connection still wakes up often enough
         // to notice the server was stopped; the deadline below is what actually
         // ends it.
@@ -916,10 +932,13 @@ pub(crate) mod test_support {
                 {
                     break;
                 }
-                if read_message(&mut stream, &mut buf, deadline, stop).is_none() {
+                let Some(message) = read_message(&mut stream, &mut buf, deadline, stop) else {
                     break;
-                }
-                delivered.fetch_add(1, Ordering::Relaxed);
+                };
+                messages
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(message);
                 b"250 2.0.0 Ok: queued\r\n"
             } else {
                 // HELO, MAIL FROM, RCPT TO, NOOP, RSET: everything else this
@@ -955,18 +974,18 @@ pub(crate) mod test_support {
     }
 
     /// Read a DATA body up to its `<CRLF>.<CRLF>` terminator, consuming it from
-    /// `buf`. The content itself is not kept: what a test needs to know is that
-    /// a message was accepted, not what was in it.
+    /// `buf`.
     fn read_message(
         stream: &mut TcpStream,
         buf: &mut Vec<u8>,
         deadline: Instant,
         stop: &AtomicBool,
-    ) -> Option<()> {
+    ) -> Option<String> {
         loop {
             if let Some(pos) = find_subslice(buf, b"\r\n.\r\n") {
+                let message = String::from_utf8_lossy(&buf[..pos]).into_owned();
                 buf.drain(..pos + 5);
-                return Some(());
+                return Some(message);
             }
             if buf.len() > MAX_MESSAGE_BYTES {
                 return None;
@@ -1063,10 +1082,7 @@ mod tests {
         );
 
         vec![
-            Mail::VerifyUserEmail {
-                recipient_first_name: Some("Sarah".to_owned()),
-                url: verify_url,
-            },
+            Mail::VerifyUserEmail { url: verify_url },
             Mail::ResetPassword {
                 recipient_first_name: Some("Sarah".to_owned()),
                 url: reset_url,
@@ -1152,7 +1168,6 @@ mod tests {
     #[test]
     fn verify_user_email_does_not_contain_typo_you_account() {
         let mail = Mail::VerifyUserEmail {
-            recipient_first_name: Some("Sarah".to_owned()),
             url: Url::from_str("https://app.hook0.com/verify").unwrap(),
         };
         let html = render(&mail);
@@ -1170,7 +1185,6 @@ mod tests {
     #[test]
     fn verify_user_email_points_at_the_working_recovery_path() {
         let mail = Mail::VerifyUserEmail {
-            recipient_first_name: Some("Sarah".to_owned()),
             url: Url::from_str("https://app.hook0.com/verify").unwrap(),
         };
         let html = render(&mail);
@@ -1182,6 +1196,17 @@ mod tests {
             !html.contains("request a fresh one"),
             "Verify email must not claim signing in alone sends a fresh link: it does not"
         );
+    }
+
+    /// Test #4c — the verification page asks for a password, so the mail must
+    /// say which one, and give a way in to the reader who never chose it.
+    #[test]
+    fn verify_user_email_tells_what_the_link_asks_for() {
+        let html = render(&Mail::VerifyUserEmail {
+            url: Url::from_str("https://app.hook0.com/verify").unwrap(),
+        });
+        assert!(html.contains("the password chosen at sign-up"));
+        assert!(html.contains("Forgot password?"));
     }
 
     /// Test #5 — reset_password CTA must say 'Reset password', not 'Verify email'.
@@ -1479,14 +1504,17 @@ mod tests {
             .collect()
     }
 
-    /// Test #11 — recipient_first_name is substituted when provided.
+    /// Test #11 — recipient_first_name is substituted when provided. Only the
+    /// verification mail provides none (see `Mail::VerifyUserEmail`).
     #[test]
     fn recipient_first_name_substituted_when_provided() {
         for m in all_variants() {
+            let expected = !matches!(m, Mail::VerifyUserEmail { .. });
             let html = render(&m);
-            assert!(
+            assert_eq!(
                 html.contains("Sarah"),
-                "recipient_first_name 'Sarah' missing in {:?}",
+                expected,
+                "whether {:?} greets 'Sarah' by name",
                 m.matomo_campaign()
             );
         }
@@ -1669,7 +1697,6 @@ mod tests {
                 recipient_first_name: None,
             },
             Mail::VerifyUserEmail {
-                recipient_first_name: None,
                 url: Url::from_str("https://app.hook0.com/verify").unwrap(),
             },
             Mail::ResetPassword {
@@ -1722,11 +1749,10 @@ mod tests {
     fn a_verification_mail() -> (Mail, Mailbox) {
         (
             Mail::VerifyUserEmail {
-                recipient_first_name: Some("Sarah".to_owned()),
                 url: Url::from_str("https://app.hook0.com/verify-email?token=abc").unwrap(),
             },
             Mailbox::new(
-                Some("Sarah Doe".to_owned()),
+                None,
                 Address::from_str("sarah@example.com").expect("recipient address"),
             ),
         )
@@ -1874,10 +1900,10 @@ mod tests {
     /// HTML part or the text/plain one derived from it.
     #[test]
     fn markup_in_recipient_name_is_never_rendered_as_markup() {
-        let verify_url = || Url::from_str("https://app.hook0.com/verify-email?token=abc").unwrap();
-        let baseline = render(&Mail::VerifyUserEmail {
+        let reset_url = || Url::from_str("https://app.hook0.com/reset-password?token=abc").unwrap();
+        let baseline = render(&Mail::ResetPassword {
             recipient_first_name: Some("Sarah".to_owned()),
-            url: verify_url(),
+            url: reset_url(),
         });
 
         // All within the 50-char cap the registration endpoint enforces.
@@ -1888,9 +1914,9 @@ mod tests {
             r#"<b>Sarah</b>"#,
         ];
         for payload in payloads {
-            let mail = Mail::VerifyUserEmail {
+            let mail = Mail::ResetPassword {
                 recipient_first_name: Some(payload.to_owned()),
-                url: verify_url(),
+                url: reset_url(),
             };
             let html = render(&mail);
             assert!(
@@ -1924,9 +1950,9 @@ mod tests {
     #[test]
     fn malformed_markup_in_recipient_name_still_renders() {
         for payload in ["A & B", "Sarah</b>", "<3 Sarah", r#"Sa"rah"#, "O'Brien"] {
-            let mail = Mail::VerifyUserEmail {
+            let mail = Mail::ResetPassword {
                 recipient_first_name: Some(payload.to_owned()),
-                url: Url::from_str("https://app.hook0.com/verify-email?token=abc").unwrap(),
+                url: Url::from_str("https://app.hook0.com/reset-password?token=abc").unwrap(),
             };
             let (logo, website, app, doc, privacy, support, legal_name, postal, rcs) = fixture();
             let rendered = mail.render(

@@ -161,10 +161,8 @@ pub async fn register(
                 error!("Error trying to create email verification token: {e}");
                 Hook0Problem::InternalServerError
             })?;
-        let recipient = Mailbox::new(
-            Some(format!("{} {}", body.first_name, body.last_name)),
-            recipient_address,
-        );
+        // No name, neither here nor in the mail: see `Mail::VerifyUserEmail`.
+        let recipient = Mailbox::new(None, recipient_address);
         let url = {
             let mut url = state
                 .app_url
@@ -176,13 +174,7 @@ pub async fn register(
         };
         state
             .mailer
-            .send_mail(
-                Mail::VerifyUserEmail {
-                    recipient_first_name: Some(body.first_name.clone()),
-                    url,
-                },
-                recipient,
-            )
+            .send_mail(Mail::VerifyUserEmail { url }, recipient)
             .await
             .map_err(|e| {
                 warn!("Could not send verification email: {e}");
@@ -263,7 +255,8 @@ pub async fn register(
 
 #[cfg(test)]
 mod password_policy_tests {
-    use crate::google_ads::test_support::test_state;
+    use crate::google_ads::test_support::{DEAD_SMTP_CONNECTION_URL, test_state_with_smtp};
+    use crate::mailer::test_support::FakeSmtp;
     use actix_web::{App, test, web};
     use sqlx::PgPool;
 
@@ -272,9 +265,13 @@ mod password_policy_tests {
     /// A macro rather than a function because the type of an initialized actix
     /// test service is not nameable here.
     macro_rules! init_api {
-        ($pool:expr) => {{
+        ($pool:expr) => {
+            init_api!($pool, DEAD_SMTP_CONNECTION_URL)
+        };
+        ($pool:expr, $smtp_connection_url:expr) => {{
             let private_key = biscuit_auth::PrivateKey::new();
-            let state = test_state($pool.clone(), private_key, None).await;
+            let state =
+                test_state_with_smtp($pool.clone(), private_key, None, $smtp_connection_url).await;
 
             // The real IP middleware, because the handler extracts `UserIp` and
             // would answer 500 in plain text without it. No reverse proxy in
@@ -385,6 +382,35 @@ mod password_policy_tests {
         assert!(
             !problem.starts_with("Password"),
             "a strong password was refused by the policy: {problem}"
+        );
+    }
+
+    /// The verification mail goes to an address nobody has confirmed yet, so it
+    /// must not repeat the name whoever registered it typed: it is free text,
+    /// next to a link that asks for a password.
+    #[sqlx::test]
+    async fn the_verification_mail_does_not_carry_the_name_typed_at_sign_up(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let app = init_api!(pool, &smtp.connection_url);
+
+        let (status, problem) = register!(app, "someone@example.com", "quilt lantern harbour");
+        assert_eq!(
+            status,
+            actix_web::http::StatusCode::CREATED,
+            "the registration must succeed: {problem}"
+        );
+
+        let messages = smtp.messages();
+        let [message] = messages.as_slice() else {
+            panic!("one mail expected, got {}", messages.len());
+        };
+        assert!(
+            message.contains("Hi there, confirm this address"),
+            "the mail must be readable here for its content to be checked: {message}"
+        );
+        assert!(
+            !message.contains("Jordan") && !message.contains("Rivera"),
+            "neither the headers nor the body may carry the name: {message}"
         );
     }
 }
