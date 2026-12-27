@@ -31,6 +31,7 @@
 
 pub mod client;
 pub mod config;
+mod disclosure;
 pub mod error;
 pub mod prompts;
 pub mod server;
@@ -39,3 +40,15 @@ pub use client::Hook0Client;
 pub use config::{Config, Transport};
 pub use error::{Hook0McpError, McpError};
 pub use server::Hook0McpServer;
+
+/// Whether a log event may be written: everything but what the protocol library says below `warn`.
+///
+/// That library echoes what it receives, arguments included, at `debug` and `trace` for a call and
+/// at `info` for a call sent without an id, which it reads as a notification. A subscription write
+/// carries the credentials of its destination. The binary installs this as a
+/// filter of its own, which `RUST_LOG` cannot loosen; a program embedding this crate installs it
+/// with its subscriber, through `tracing_subscriber::filter::filter_fn`.
+pub fn keeps_arguments_out(metadata: &tracing::Metadata<'_>) -> bool {
+    // A lower level is a greater `Level`.
+    !(metadata.target().starts_with("rmcp") && *metadata.level() > tracing::Level::WARN)
+}

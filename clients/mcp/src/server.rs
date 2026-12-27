@@ -6,6 +6,7 @@
 //! builds from its own contents alone and never reads the snapshot.
 
 use crate::client::Hook0Client;
+use crate::disclosure;
 use crate::error::{McpError, McpErrorExt};
 use crate::prompts;
 use rmcp::model::{
@@ -21,6 +22,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tracing::{debug, info};
+use uuid::Uuid;
 
 /// The version `get_info` advertises, and the one a client asking for something unimplemented is
 /// answered with.
@@ -79,6 +81,29 @@ fn is_dot_segment(value: &str) -> bool {
     dots == "." || dots == ".."
 }
 
+/// The API path a resource address stands for.
+///
+/// An identifier has to read as a UUID, which is what Hook0 names applications and events with, so
+/// that an address cannot spell its way to a path this server does not offer.
+fn resource_path(uri: &str) -> Option<String> {
+    let segments: Vec<&str> = uri.strip_prefix("hook0://")?.split('/').collect();
+    let id = |written: &str| Uuid::parse_str(written).ok();
+
+    match segments.as_slice() {
+        ["organizations"] => Some("/organizations/".to_owned()),
+        ["applications"] => Some("/applications/".to_owned()),
+        ["applications", app] => Some(format!("/applications/{}/", id(app)?)),
+        [
+            "applications",
+            app,
+            part @ ("events" | "subscriptions" | "event_types"),
+        ] => Some(format!("/applications/{}/{part}/", id(app)?)),
+        ["events", event] => Some(format!("/events/{}/", id(event)?)),
+        ["events", event, "attempts"] => Some(format!("/events/{}/request_attempts/", id(event)?)),
+        _ => None,
+    }
+}
+
 /// Helper to create a Tool from generated info
 fn make_tool_from_generated(info: &GeneratedToolInfo) -> Tool {
     let schema: Value = serde_json::from_str(info.input_schema)
@@ -110,9 +135,19 @@ impl Hook0McpServer {
         name: &str,
         args: &Map<String, Value>,
     ) -> Result<CallToolResult, McpError> {
-        debug!("Dispatching tool: {} with args: {:?}", name, args);
-
         let tool_info = get_tool_info(name).ok_or_else(|| McpError::tool_not_found(name))?;
+        // The arguments are not logged: a subscription write carries its destination's credentials.
+        debug!("Dispatching tool: {}", tool_info.name);
+
+        if tool_info.is_write_operation() && disclosure::carries_withheld(args) {
+            return Err(McpError::invalid_params(
+                "`target` holds a value this server withheld when the subscription was read, and \
+                 writing it would replace the real one. Ask the user for the real value, or let \
+                 them change this subscription from the Hook0 dashboard."
+                    .to_owned(),
+                None,
+            ));
+        }
 
         // Build path parameters map for interpolation
         // Handle string, numeric, and boolean values for path parameters
@@ -193,11 +228,11 @@ impl Hook0McpServer {
             }
         };
 
-        let result = result.map_err(|e| -> McpError { e.into() })?;
+        let result = result.map_err(|e| -> McpError { disclosure::refusal(args, e).into() })?;
 
-        // Convert result to CallToolResult
-        let content = serde_json::to_string_pretty(&result).unwrap_or_else(|_| result.to_string());
-        Ok(CallToolResult::success(vec![ContentBlock::text(content)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(
+            disclosure::render(result),
+        )]))
     }
 
     /// Build request body from arguments, excluding those that travel somewhere else
@@ -328,52 +363,17 @@ impl ServerHandler for Hook0McpServer {
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, McpError> {
-        info!("Reading resource: {}", request.uri);
+        let path = resource_path(&request.uri).ok_or_else(|| {
+            McpError::resource_not_found(format!("Resource not found: {}", request.uri), None)
+        })?;
+        info!("Reading resource: {path}");
 
-        let content = match request.uri.as_str() {
-            "hook0://organizations" => self.client.get("/organizations/", &[]).await,
-            "hook0://applications" => self.client.get("/applications/", &[]).await,
-            uri => {
-                // The prefix is stripped where it is tested, rather than tested in a match guard
-                // and stripped again in the arm: the second reading is what has to be kept in step
-                // with the first, and nothing in the language keeps it there.
-                if let Some(rest) = uri.strip_prefix("hook0://applications/") {
-                    if let Some(app_id) = rest.strip_suffix("/events") {
-                        self.client
-                            .get(&format!("/applications/{}/events/", app_id), &[])
-                            .await
-                    } else if let Some(app_id) = rest.strip_suffix("/subscriptions") {
-                        self.client
-                            .get(&format!("/applications/{}/subscriptions/", app_id), &[])
-                            .await
-                    } else if let Some(app_id) = rest.strip_suffix("/event_types") {
-                        self.client
-                            .get(&format!("/applications/{}/event_types/", app_id), &[])
-                            .await
-                    } else {
-                        self.client
-                            .get(&format!("/applications/{}/", rest), &[])
-                            .await
-                    }
-                } else if let Some(rest) = uri.strip_prefix("hook0://events/") {
-                    if let Some(event_id) = rest.strip_suffix("/attempts") {
-                        self.client
-                            .get(&format!("/events/{}/request_attempts/", event_id), &[])
-                            .await
-                    } else {
-                        self.client.get(&format!("/events/{}/", rest), &[]).await
-                    }
-                } else {
-                    return Err(McpError::resource_not_found(
-                        format!("Resource not found: {}", request.uri),
-                        None,
-                    ));
-                }
-            }
-        };
-
-        let content = content.map_err(|e| -> McpError { e.into() })?;
-        let text = serde_json::to_string_pretty(&content).unwrap_or_else(|_| content.to_string());
+        let content = self
+            .client
+            .get(&path, &[])
+            .await
+            .map_err(|e| -> McpError { e.into() })?;
+        let text = disclosure::render(content);
 
         Ok(ReadResourceResult::new(vec![ResourceContents::text(text, request.uri)]).into())
     }
@@ -407,10 +407,13 @@ impl ServerHandler for Hook0McpServer {
 mod tests {
     use super::{
         GENERATED_TOOLS, get_tool_info, interpolate_path, is_dot_segment, placeholders_of,
+        resource_path,
     };
+    use proptest::prelude::*;
     use serde_json::Value;
     use std::collections::{BTreeSet, HashMap};
     use url::Url;
+    use uuid::Uuid;
 
     /// The document the tools are generated from, read here on its own terms: the committed tool
     /// table is compared against what the snapshot says, not against another reading by the code
@@ -657,5 +660,74 @@ mod tests {
             path.contains("{application_id}"),
             "an unanswered placeholder was not left in place: {path}"
         );
+    }
+
+    /// The addresses the README lists, each to the path it stands for.
+    #[test]
+    fn every_documented_resource_address_has_its_path() {
+        let id = "0198f3c1-0000-7000-8000-000000000000";
+        for (uri, path) in [
+            ("organizations", "/organizations/".to_owned()),
+            ("applications", "/applications/".to_owned()),
+            ("applications/{id}", format!("/applications/{id}/")),
+            (
+                "applications/{id}/events",
+                format!("/applications/{id}/events/"),
+            ),
+            (
+                "applications/{id}/subscriptions",
+                format!("/applications/{id}/subscriptions/"),
+            ),
+            (
+                "applications/{id}/event_types",
+                format!("/applications/{id}/event_types/"),
+            ),
+            ("events/{id}", format!("/events/{id}/")),
+            (
+                "events/{id}/attempts",
+                format!("/events/{id}/request_attempts/"),
+            ),
+        ] {
+            let uri = format!("hook0://{}", uri.replace("{id}", id));
+            assert_eq!(resource_path(&uri), Some(path), "{uri}");
+        }
+    }
+
+    proptest! {
+        /// Whatever the address spells, what reaches the API is made of the words of the routes
+        /// above and of identifiers, so it resolves to nothing else once set on a URL.
+        #[test]
+        fn a_resource_address_never_spells_another_path(
+            segments in prop::collection::vec(
+                prop_oneof![
+                    Just("applications".to_owned()),
+                    Just("events".to_owned()),
+                    Just("subscriptions".to_owned()),
+                    Just("attempts".to_owned()),
+                    Just("..".to_owned()),
+                    Just("%2e%2e".to_owned()),
+                    any::<u128>().prop_map(|n| Uuid::from_u128(n).to_string()),
+                    ".{0,24}",
+                ],
+                0..5,
+            ),
+        ) {
+            if let Some(path) = resource_path(&format!("hook0://{}", segments.join("/"))) {
+                let mut url = Url::parse("https://app.hook0.com").expect("the origin parses");
+                url.set_path(&path);
+                prop_assert_eq!(url.path(), path.as_str());
+                for segment in path.split('/').filter(|segment| !segment.is_empty()) {
+                    prop_assert!(
+                        matches!(
+                            segment,
+                            "organizations" | "applications" | "events" | "subscriptions"
+                                | "event_types" | "request_attempts"
+                        ) || Uuid::parse_str(segment).is_ok(),
+                        "{}",
+                        path
+                    );
+                }
+            }
+        }
     }
 }

@@ -3064,6 +3064,8 @@ dependencies = [
 name = "hook0-mcp"
 version = "3.0.0"
 dependencies = [
+ "axum",
+ "proptest",
  "reqwest",
  "rmcp",
  "serde",
@@ -3073,6 +3075,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid 1.29.3",
 ]
 
 [[package]]

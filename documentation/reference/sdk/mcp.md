@@ -9,7 +9,7 @@ sdkTarget: mcp
 
 `hook0-mcp` is the twelfth thing the SDK generator writes, and the only one that is not a library. It is a [Model Context Protocol](https://modelcontextprotocol.io/) server, a process an assistant starts, talks to over stdin and stdout, and calls tools on. Nothing imports it to send an event. An assistant calls `events.ingest` on it.
 
-It is generated from the same `api/openapi.snapshot.json` the eleven clients are generated from, so it moves when the API moves. What it generates is different. The clients get one method per operation, typed; this one gets one *tool* per operation, described to the assistant by a JSON schema, with the answer handed on as the JSON that arrived.
+It is generated from the same `api/openapi.snapshot.json` the eleven clients are generated from, so it moves when the API moves. What it generates is different. The clients get one method per operation, typed; this one gets one *tool* per operation, described to the assistant by a JSON schema, with the answer handed on as the JSON that arrived, [subscription credentials](../mcp.md#withheld-values) aside.
 
 For pointing Claude Desktop, Cursor, Windsurf or Cline at a running server, see [MCP Server for AI Assistants](../mcp.md). This page is about what the server is.
 
@@ -121,9 +121,9 @@ An answer that is not a success becomes an MCP error carrying the problem the AP
 EventAlreadyIngested: an event with this id has already been ingested
 ```
 
-The stable identifier comes first because it is the part an assistant can act on. It is what tells an ingestion that already happened, and must not be repeated, from any other conflict. A `404` becomes a resource-not-found error, a `401` or `403` an authentication failure, everything else an internal error carrying the status. A body that is not one of Hook0's problem documents is reported as it arrived, cut at 2 048 characters with the count of what was left out, because a proxy between the assistant and Hook0 writes what it likes and what it wrote is the only clue there is.
+The stable identifier comes first because it is the part an assistant can act on. It is what tells an ingestion that already happened, and must not be repeated, from any other conflict. A `404` becomes a resource-not-found error, a `401` or `403` an authentication failure, everything else an internal error carrying the status. A body that is not one of Hook0's problem documents is reported as it arrived, cut at 2 048 characters with the count of what was left out, because a proxy between the assistant and Hook0 writes what it likes and what it wrote is the only clue there is. A call that carries a subscription `target` is the exception: its error keeps the status and the name of the problem, since the rest may quote the destination.
 
-Unlike the SDKs, nothing here reads an answer into a type. The server holds no model of what the API returns, so a success travels on to the assistant as the JSON that arrived.
+Unlike the SDKs, nothing here reads an answer into a type. The server holds no model of what the API returns, so a success travels on to the assistant as the JSON that arrived, with one exception: the [credentials of a subscription](../mcp.md#withheld-values) are withheld.
 
 ## Protocol revisions
 
@@ -152,10 +152,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Hook0Client::new(&config)?;
     let server = Hook0McpServer::new(client, config.read_only);
 
-    server.serve(stdio()).await?.waiting().await?;
+    // The error of `serve` can quote the message received, so it is replaced rather than returned.
+    let running = server
+        .serve(stdio())
+        .await
+        .map_err(|_| "the MCP handshake failed")?;
+    running.waiting().await?;
     Ok(())
 }
 ```
+
+A program that installs a log subscriber adds the [filter keeping call arguments out of the logs](https://gitlab.com/hook0/hook0/-/tree/master/clients/mcp#logs) to it.
 
 `Config::from_env` reads the same variables the binary does, and its fields are public, so an embedding whose configuration comes from somewhere else builds one directly instead. `Hook0McpServer::new` takes the read-only flag separately from the configuration it came out of, which is what lets one process serve a restricted server off an unrestricted configuration.
 
