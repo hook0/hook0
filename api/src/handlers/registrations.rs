@@ -114,7 +114,7 @@ pub async fn register(
         "
                 INSERT INTO iam.user (user__id, email, password, first_name, last_name, email_verification_sent_at, signup_channel)
                 VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6)
-                ON CONFLICT (email) DO NOTHING
+                ON CONFLICT (lower(email)) DO NOTHING
             ",
         &user_id,
         &body.email,
@@ -255,7 +255,9 @@ pub async fn register(
 
 #[cfg(test)]
 mod password_policy_tests {
-    use crate::google_ads::test_support::{DEAD_SMTP_CONNECTION_URL, test_state_with_smtp};
+    use crate::google_ads::test_support::{
+        ADDRESSES_ON_DISTINCT_DOMAINS, DEAD_SMTP_CONNECTION_URL, test_state_with_smtp,
+    };
     use crate::mailer::test_support::FakeSmtp;
     use actix_web::{App, test, web};
     use sqlx::PgPool;
@@ -412,5 +414,40 @@ mod password_policy_tests {
             !message.contains("Jordan") && !message.contains("Rivera"),
             "neither the headers nor the body may carry the name: {message}"
         );
+    }
+
+    #[sqlx::test]
+    async fn an_address_is_registered_once_whatever_the_case_of_its_ascii_letters(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let app = init_api!(pool, &smtp.connection_url);
+
+        let (status, problem) = register!(app, "Someone@Example.com", "quilt lantern harbour");
+        assert_eq!(
+            status,
+            actix_web::http::StatusCode::CREATED,
+            "the first registration must succeed: {problem}"
+        );
+
+        let (status, problem) = register!(app, "someone@EXAMPLE.com", "quilt lantern harbour");
+        assert_eq!(status, actix_web::http::StatusCode::CONFLICT);
+        assert_eq!(problem, "UserAlreadyExist");
+    }
+
+    /// An account must not prevent the owner of another address from signing up.
+    #[sqlx::test]
+    async fn addresses_on_distinct_domains_can_both_be_registered(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let app = init_api!(pool, &smtp.connection_url);
+
+        for (first, second) in ADDRESSES_ON_DISTINCT_DOMAINS {
+            for email in [first, second] {
+                let (status, problem) = register!(app, email, "quilt lantern harbour");
+                assert_eq!(
+                    status,
+                    actix_web::http::StatusCode::CREATED,
+                    "registering {email} must succeed: {problem}"
+                );
+            }
+        }
     }
 }

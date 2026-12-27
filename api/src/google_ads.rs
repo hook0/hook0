@@ -874,9 +874,31 @@ pub(crate) mod test_support {
     // DB seeding (real Postgres, runtime-checked queries so they compile offline)
     // -----------------------------------------------------------------------
 
+    /// Pairs of addresses that name two different mailboxes: only their domains
+    /// differ, by characters that some Unicode comparisons treat as equal. The
+    /// second one of each pair is plain ASCII.
+    pub(crate) const ADDRESSES_ON_DISTINCT_DOMAINS: [(&str, &str); 4] = [
+        ("jane@g\u{a74f}d-corp.example", "jane@good-corp.example"),
+        ("jane@b\u{a733}r-corp.example", "jane@baar-corp.example"),
+        ("jane@ba\u{1efb}-corp.example", "jane@ball-corp.example"),
+        ("jane@gm\u{363}il-corp.example", "jane@gmail-corp.example"),
+    ];
+
     /// Insert a verified user and return its id.
     pub(crate) async fn seed_user(pool: &PgPool) -> Uuid {
         let user_id = Uuid::new_v4();
+        insert_user(pool, user_id, &format!("e2e-{user_id}@example.com")).await;
+        user_id
+    }
+
+    /// Same, with an address chosen by the caller.
+    pub(crate) async fn seed_user_with_email(pool: &PgPool, email: &str) -> Uuid {
+        let user_id = Uuid::new_v4();
+        insert_user(pool, user_id, email).await;
+        user_id
+    }
+
+    async fn insert_user(pool: &PgPool, user_id: Uuid, email: &str) {
         sqlx::query(
             r#"
                 INSERT INTO iam."user" (user__id, email, password, first_name, last_name, email_verified_at)
@@ -884,11 +906,10 @@ pub(crate) mod test_support {
             "#,
         )
         .bind(user_id)
-        .bind(format!("e2e-{user_id}@example.com"))
+        .bind(email)
         .execute(pool)
         .await
         .expect("seed user");
-        user_id
     }
 
     /// Insert an organization owned by `created_by` and return its id.

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n                    SELECT user__id\n                    FROM iam.user\n                    WHERE email = $1\n                ",
+  "query": "\n                    SELECT user__id\n                    FROM iam.user\n                    WHERE lower(email) = lower($1 COLLATE \"C\")\n                ",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "34f071162572354e8ec92206fde6c75d3e9bf031a1f3cca0d64b5886dd2285c4"
+  "hash": "bdc67bac2a2b8c24102db93def25675ae8d1c8b9e0710f5f05eeb76c1b374cce"
 }

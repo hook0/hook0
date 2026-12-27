@@ -567,11 +567,11 @@ pub async fn invite(
                 .await?;
 
             let user_id = query_scalar!(
-                "
+                r#"
                     SELECT user__id
                     FROM iam.user
-                    WHERE email = $1
-                ",
+                    WHERE lower(email) = lower($1 COLLATE "C")
+                "#,
                 &body.email,
             )
             .fetch_optional(&mut *tx)
@@ -1175,7 +1175,7 @@ mod role_revocation_tests {
     ///
     /// Nothing is borrowed from the arguments past this call (`use<>`), so the
     /// application is `'static`, as `test::init_service` requires.
-    async fn test_app(
+    pub(super) async fn test_app(
         pool: &PgPool,
         private_key: &biscuit_auth::PrivateKey,
     ) -> App<
@@ -1561,6 +1561,97 @@ mod role_revocation_tests {
             actix_web::http::StatusCode::NOT_FOUND,
             "once the user is gone, there is no membership left to revoke"
         );
+    }
+}
+
+#[cfg(test)]
+mod invitation_matching_tests {
+    use super::role_revocation_tests::test_app;
+    use crate::google_ads::test_support::{
+        ADDRESSES_ON_DISTINCT_DOMAINS, issue_user_token, seed_membership, seed_org, seed_user,
+        seed_user_with_email,
+    };
+    use actix_web::{http::StatusCode, test};
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    /// Invite `$email` as a viewer and return the response status and the `id`
+    /// of the problem it carries (empty when the response is not a problem).
+    macro_rules! invite {
+        ($app:expr, $token:expr, $organization:expr, $email:expr) => {{
+            let request = test::TestRequest::post()
+                .uri(&format!("/api/v1/organizations/{}/invite", $organization))
+                .insert_header(("Authorization", format!("Bearer {}", $token)))
+                .set_json(serde_json::json!({"email": $email, "role": "viewer"}))
+                .to_request();
+            let response = test::call_service(&$app, request).await;
+            let status = response.status();
+            let body: serde_json::Value = test::read_body_json(response).await;
+            (
+                status,
+                body["id"].as_str().unwrap_or_default().to_owned(),
+            )
+        }};
+    }
+
+    async fn is_member(pool: &PgPool, user_id: Uuid, organization_id: Uuid) -> bool {
+        sqlx::query_scalar(
+            r#"
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM iam.user__organization
+                    WHERE user__id = $1 AND organization__id = $2
+                )
+            "#,
+        )
+        .bind(user_id)
+        .bind(organization_id)
+        .fetch_one(pool)
+        .await
+        .expect("read the membership")
+    }
+
+    #[sqlx::test]
+    async fn an_invitation_ignores_the_case_of_ascii_letters(pool: PgPool) {
+        let private_key = biscuit_auth::PrivateKey::new();
+        let admin = seed_user(&pool).await;
+        let org = seed_org(&pool, admin).await;
+        seed_membership(&pool, admin, org, "editor").await;
+        let token = issue_user_token(&pool, &private_key, admin, org, "editor").await;
+        let invitee = seed_user_with_email(&pool, "Jane.Doe@Example.com").await;
+
+        let app = test::init_service(test_app(&pool, &private_key).await).await;
+        let (status, problem) = invite!(app, token, org, "jane.doe@EXAMPLE.com");
+
+        assert_eq!(status, StatusCode::OK, "the invitation failed: {problem}");
+        assert!(is_member(&pool, invitee, org).await);
+    }
+
+    /// An invitation goes to the address that was typed, or to nobody.
+    #[sqlx::test]
+    async fn an_invitation_does_not_match_an_address_on_another_domain(pool: PgPool) {
+        let private_key = biscuit_auth::PrivateKey::new();
+        let admin = seed_user(&pool).await;
+        let org = seed_org(&pool, admin).await;
+        seed_membership(&pool, admin, org, "editor").await;
+        let token = issue_user_token(&pool, &private_key, admin, org, "editor").await;
+
+        let app = test::init_service(test_app(&pool, &private_key).await).await;
+        for (registered, invited) in ADDRESSES_ON_DISTINCT_DOMAINS {
+            let user = seed_user_with_email(&pool, registered).await;
+
+            let (status, problem) = invite!(app, token, org, invited);
+
+            assert_eq!(
+                (status, problem.as_str()),
+                (StatusCode::NOT_FOUND, "InvitedUserDoesNotExist"),
+                "nobody registered {invited}"
+            );
+            assert!(
+                !is_member(&pool, user, org).await,
+                "{registered} was not invited"
+            );
+        }
     }
 }
 
