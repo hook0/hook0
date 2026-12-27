@@ -126,11 +126,11 @@ pub async fn login(
 
     let user_lookup = query_as!(
         UserLookup,
-        "
+        r#"
             SELECT user__id AS user_id, password AS password_hash, email, first_name, last_name, email_verified_at
             FROM iam.user
-            WHERE email = $1
-        ",
+            WHERE lower(email) = lower($1 COLLATE "C")
+        "#,
         &body.email,
     )
     .fetch_optional(&state.db)
@@ -941,7 +941,7 @@ pub async fn begin_reset_password(
                     password_reset_window_started_at,
                     password_reset_count
                 FROM iam."user"
-                WHERE email = $1
+                WHERE lower(email) = lower($1 COLLATE "C")
                   AND (
                       password_reset_sent_at IS NULL
                       OR password_reset_sent_at < statement_timestamp() - MAKE_INTERVAL(secs => $2)
@@ -1224,7 +1224,7 @@ pub async fn resend_verification_email(
                     email_verification_resend_window_started_at,
                     email_verification_resend_count
                 FROM iam."user"
-                WHERE email = $1
+                WHERE lower(email) = lower($1 COLLATE "C")
                   AND email_verified_at IS NULL
                   AND (
                       email_verification_sent_at IS NULL
@@ -5350,5 +5350,255 @@ mod refresh_rotation_tests {
             5,
             "both refreshes must have minted a pair, and the token they spent stays within its window"
         );
+    }
+}
+
+#[cfg(test)]
+mod email_matching_tests {
+    use crate::google_ads::test_support::{
+        ADDRESSES_ON_DISTINCT_DOMAINS, DEAD_SMTP_CONNECTION_URL, seed_user_with_email,
+        test_state_with_smtp,
+    };
+    use crate::mailer::test_support::FakeSmtp;
+    use actix_web::{App, http::StatusCode, test, web};
+    use sqlx::PgPool;
+    use std::time::Duration;
+    use uuid::Uuid;
+
+    const PASSWORD: &str = "harbour quilt lantern";
+
+    /// How long a test waits for the detached send to finish. Bounded so a
+    /// broken build fails instead of hanging.
+    const DETACHED_WORK_TIMEOUT: Duration = Duration::from_secs(10);
+
+    /// The public endpoints that look an account up by its email address. A
+    /// macro rather than a function because the type of an initialized actix
+    /// test service is not nameable here.
+    macro_rules! init_api {
+        ($pool:expr, $smtp_connection_url:expr) => {{
+            let private_key = biscuit_auth::PrivateKey::new();
+            let state =
+                test_state_with_smtp($pool.clone(), private_key, None, $smtp_connection_url).await;
+
+            test::init_service(
+                App::new().app_data(web::Data::new(state)).service(
+                    web::scope("/api/v1/auth")
+                        .route("/login", web::post().to(super::login))
+                        .route(
+                            "/begin-reset-password",
+                            web::post().to(super::begin_reset_password),
+                        )
+                        .route(
+                            "/resend-verification-email",
+                            web::post().to(super::resend_verification_email),
+                        ),
+                ),
+            )
+            .await
+        }};
+    }
+
+    /// POST `$body` to `$path` and return the status with the parsed body
+    /// (`Null` when the response has none).
+    macro_rules! post_json {
+        ($app:expr, $path:expr, $body:expr) => {{
+            let request = test::TestRequest::post()
+                .uri($path)
+                .set_json($body)
+                .to_request();
+            let response = test::call_service(&$app, request).await;
+            let status = response.status();
+            let body = test::read_body(response).await;
+            let body = serde_json::from_slice::<serde_json::Value>(&body)
+                .unwrap_or(serde_json::Value::Null);
+            (status, body)
+        }};
+    }
+
+    async fn hash_of(password: &str) -> String {
+        crate::password::hash(crate::password::Checked::already_established(password))
+            .await
+            .expect("hash a password")
+    }
+
+    async fn set_password_hash(pool: &PgPool, user_id: Uuid, hash: &str) {
+        sqlx::query(r#"UPDATE iam."user" SET password = $2 WHERE user__id = $1"#)
+            .bind(user_id)
+            .bind(hash)
+            .execute(pool)
+            .await
+            .expect("store the password");
+    }
+
+    async fn unverify(pool: &PgPool, user_id: Uuid) {
+        sqlx::query(r#"UPDATE iam."user" SET email_verified_at = NULL WHERE user__id = $1"#)
+            .bind(user_id)
+            .execute(pool)
+            .await
+            .expect("leave the address unverified");
+    }
+
+    /// Whether a reset mail and a verification mail were claimed for the
+    /// account. Both claims are written before the response is sent, so reading
+    /// them right after it cannot miss one.
+    async fn claimed_mails(pool: &PgPool, user_id: Uuid) -> (bool, bool) {
+        sqlx::query_as(
+            r#"
+                SELECT password_reset_sent_at IS NOT NULL, email_verification_sent_at IS NOT NULL
+                FROM iam."user"
+                WHERE user__id = $1
+            "#,
+        )
+        .bind(user_id)
+        .fetch_one(pool)
+        .await
+        .expect("read the mail claims")
+    }
+
+    #[sqlx::test]
+    async fn login_ignores_the_case_of_ascii_letters(pool: PgPool) {
+        let user_id = seed_user_with_email(&pool, "Jane.Doe@Example.com").await;
+        set_password_hash(&pool, user_id, &hash_of(PASSWORD).await).await;
+        let app = init_api!(pool, DEAD_SMTP_CONNECTION_URL);
+
+        let (status, body) = post_json!(
+            app,
+            "/api/v1/auth/login",
+            serde_json::json!({"email": "jane.doe@EXAMPLE.com", "password": PASSWORD})
+        );
+
+        assert_eq!(status, StatusCode::CREATED, "the login failed: {body}");
+        assert_eq!(
+            body["email"], "Jane.Doe@Example.com",
+            "the address stays as it was typed at sign-up"
+        );
+    }
+
+    /// Only ASCII letters are folded, on both sides of the comparison: an address
+    /// must keep matching itself when its domain has other uppercase letters.
+    #[sqlx::test]
+    async fn login_accepts_a_non_ascii_address_as_it_was_typed_at_sign_up(pool: PgPool) {
+        let email = "jane@B\u{dc}CHER.example";
+        let user_id = seed_user_with_email(&pool, email).await;
+        set_password_hash(&pool, user_id, &hash_of(PASSWORD).await).await;
+        let app = init_api!(pool, DEAD_SMTP_CONNECTION_URL);
+
+        let (status, body) = post_json!(
+            app,
+            "/api/v1/auth/login",
+            serde_json::json!({"email": email, "password": PASSWORD})
+        );
+
+        assert_eq!(status, StatusCode::CREATED, "the login failed: {body}");
+    }
+
+    #[sqlx::test]
+    async fn login_does_not_match_an_address_on_another_domain(pool: PgPool) {
+        let hash = hash_of(PASSWORD).await;
+        let app = init_api!(pool, DEAD_SMTP_CONNECTION_URL);
+
+        for (registered, typed) in ADDRESSES_ON_DISTINCT_DOMAINS {
+            let user_id = seed_user_with_email(&pool, registered).await;
+            set_password_hash(&pool, user_id, &hash).await;
+
+            let (status, body) = post_json!(
+                app,
+                "/api/v1/auth/login",
+                serde_json::json!({"email": typed, "password": PASSWORD})
+            );
+
+            assert_eq!(
+                (status, body["id"].as_str()),
+                (StatusCode::UNAUTHORIZED, Some("AuthFailedLogin")),
+                "nobody registered {typed}"
+            );
+        }
+    }
+
+    #[sqlx::test]
+    async fn a_password_reset_ignores_the_case_of_ascii_letters(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        seed_user_with_email(&pool, "Jane.Doe@Example.com").await;
+        let app = init_api!(pool, &smtp.connection_url);
+
+        let (status, _) = post_json!(
+            app,
+            "/api/v1/auth/begin-reset-password",
+            serde_json::json!({"email": "jane.doe@EXAMPLE.com"})
+        );
+
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_eq!(smtp.wait_for(1, DETACHED_WORK_TIMEOUT).await, 1);
+        let message = smtp.messages().concat();
+        assert!(
+            message.contains("Jane.Doe@Example.com"),
+            "the mail goes to the address as it was typed at sign-up: {message}"
+        );
+    }
+
+    /// The mail goes to the account's address, so matching another one would send
+    /// the link to somebody else.
+    #[sqlx::test]
+    async fn a_password_reset_does_not_match_an_address_on_another_domain(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let app = init_api!(pool, &smtp.connection_url);
+
+        for (registered, typed) in ADDRESSES_ON_DISTINCT_DOMAINS {
+            let user_id = seed_user_with_email(&pool, registered).await;
+
+            let (status, _) = post_json!(
+                app,
+                "/api/v1/auth/begin-reset-password",
+                serde_json::json!({"email": typed})
+            );
+
+            assert_eq!(status, StatusCode::NO_CONTENT);
+            assert_eq!(
+                claimed_mails(&pool, user_id).await,
+                (false, false),
+                "a reset for {typed} must leave {registered} alone"
+            );
+        }
+    }
+
+    #[sqlx::test]
+    async fn a_verification_resend_ignores_the_case_of_ascii_letters(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let user_id = seed_user_with_email(&pool, "Jane.Doe@Example.com").await;
+        unverify(&pool, user_id).await;
+        let app = init_api!(pool, &smtp.connection_url);
+
+        let (status, _) = post_json!(
+            app,
+            "/api/v1/auth/resend-verification-email",
+            serde_json::json!({"email": "jane.doe@EXAMPLE.com"})
+        );
+
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_eq!(smtp.wait_for(1, DETACHED_WORK_TIMEOUT).await, 1);
+    }
+
+    #[sqlx::test]
+    async fn a_verification_resend_does_not_match_an_address_on_another_domain(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let app = init_api!(pool, &smtp.connection_url);
+
+        for (registered, typed) in ADDRESSES_ON_DISTINCT_DOMAINS {
+            let user_id = seed_user_with_email(&pool, registered).await;
+            unverify(&pool, user_id).await;
+
+            let (status, _) = post_json!(
+                app,
+                "/api/v1/auth/resend-verification-email",
+                serde_json::json!({"email": typed})
+            );
+
+            assert_eq!(status, StatusCode::NO_CONTENT);
+            assert_eq!(
+                claimed_mails(&pool, user_id).await,
+                (false, false),
+                "a resend for {typed} must leave {registered} alone"
+            );
+        }
     }
 }

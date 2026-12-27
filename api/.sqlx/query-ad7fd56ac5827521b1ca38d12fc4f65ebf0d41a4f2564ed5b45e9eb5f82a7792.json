@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO iam.user (user__id, email, password, first_name, last_name, email_verification_sent_at, signup_channel)\n                VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6)\n                ON CONFLICT (lower(email)) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ad7fd56ac5827521b1ca38d12fc4f65ebf0d41a4f2564ed5b45e9eb5f82a7792"
+}
