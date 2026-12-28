@@ -5,6 +5,26 @@ module.exports = {
     "h2": "The Short Answer",
     "body": "Hook0 is an open-source webhook platform that sends events to your subscribers with HMAC-SHA256 signatures, two-phase retries that back off over days, and failed attempts kept with their response when an endpoint stays down. Every delivery is logged with request, response, status code and latency, and you can replay any event from the dashboard. A drop-in subscriber portal lets your users manage their own endpoints, secrets and event filters, so support stops fielding secret-rotation tickets. Run it self-hosted on Docker or Kubernetes, or on the cloud, free for 100 events a day with no credit card. Same SSPL-1.0 code both ways, with no enterprise tier hiding the useful parts."
   },
+  "senders": {
+    "id": "services-that-send-webhooks",
+    "h2": "Which platforms support webhooks?",
+    "intro": "Stripe, PayPal, GitHub, GitLab, Shopify, Slack, Twilio and HubSpot all send webhooks. On each event, a received payment or a new order for example, the service POSTs a request to the URL you registered. A signature header lets you check that the request really came from that service before you process the payload.",
+    "caption": "Services that send webhooks, with sample events and the signature header to verify",
+    "head": ["Service", "Domain", "Sample events", "Signature to verify", "Test a delivery"],
+    "rows": [
+      { "service": "Stripe", "domain": "Payments", "events": ["payment_intent.succeeded", "invoice.paid"], "header": "Stripe-Signature", "scheme": "HMAC-SHA256 with timestamp", "tester": { "label": "Stripe webhook tester", "href": "/stripe-webhook-tester" } },
+      { "service": "PayPal", "domain": "Payments", "events": ["PAYMENT.CAPTURE.COMPLETED"], "header": "PAYPAL-TRANSMISSION-SIG", "scheme": "RSA signature checked against PayPal's certificate", "tester": { "label": "Webhook tester", "href": "/webhook-playground" } },
+      { "service": "GitHub", "domain": "Code", "events": ["push", "pull_request"], "header": "X-Hub-Signature-256", "scheme": "HMAC-SHA256", "tester": { "label": "GitHub webhook tester", "href": "/github-webhook-tester" } },
+      { "service": "GitLab", "domain": "Code", "events": ["Push Hook", "Merge Request Hook"], "header": "webhook-signature", "scheme": "HMAC-SHA256 with a signing token", "tester": { "label": "Webhook tester", "href": "/webhook-playground" } },
+      { "service": "Shopify", "domain": "E-commerce", "events": ["orders/create", "app/uninstalled"], "header": "X-Shopify-Hmac-Sha256", "scheme": "base64-encoded HMAC-SHA256", "tester": { "label": "Shopify webhook tester", "href": "/shopify-webhook-tester" } },
+      { "service": "Slack", "domain": "Messaging", "events": ["app_mention", "message.channels"], "header": "X-Slack-Signature", "scheme": "HMAC-SHA256 with timestamp", "tester": { "label": "Webhook tester", "href": "/webhook-playground" } },
+      { "service": "Twilio", "domain": "SMS and voice", "eventsText": "Incoming SMS, message or call status change", "header": "X-Twilio-Signature", "scheme": "HMAC-SHA1 over the URL and parameters", "tester": { "label": "Webhook tester", "href": "/webhook-playground" } },
+      { "service": "HubSpot", "domain": "CRM", "events": ["contact.creation", "deal.propertyChange"], "header": "X-HubSpot-Signature-v3", "scheme": "HMAC-SHA256 with timestamp", "tester": { "label": "Webhook tester", "href": "/webhook-playground" } }
+    ],
+    "note": "Header and event names come from each service's public documentation, as of December 2026. GitLab signs with HMAC-SHA256 when a signing token is set. Its older X-Gitlab-Token header sends the secret in plain text.",
+    "hook0": "Each of these services built its own sending layer, with signing, retries and a delivery log. Hook0 gives your API that layer. You call Hook0 on each event, and Hook0 signs the payload with HMAC-SHA256, delivers it to every subscriber, retries on failure and keeps each attempt for replay.",
+    "link": { "label": "Tutorial: send signed Stripe-like webhooks with Hook0", "href": "https://documentation.hook0.com/tutorials/build-stripe-like-webhooks" }
+  },
   "pageTitle": "Webhook Platform: Send, Sign, Retry, Monitor | Hook0",
   "pageDescription": "Open-source webhook platform delivering events with HMAC signatures, retries, event replay and a subscriber portal. Free forever, no credit card.",
   "track": "webhook-platform",
@@ -119,7 +139,7 @@ module.exports = {
       },
       {
         "q": "Which platforms support webhooks?",
-        "a": "Most SaaS APIs that developers integrate with send webhooks: Stripe and PayPal for payments, GitHub and GitLab for repository events, Shopify for orders, Slack for workspace events, Twilio for SMS and calls, HubSpot for CRM changes. Each one signs its payloads, retries failed deliveries and lets customers register their own endpoints. A webhook platform like Hook0 gives your product that same layer, so you can add webhooks to your API without building the delivery side yourself."
+        "a": "Most SaaS APIs that developers integrate with send webhooks: Stripe and PayPal for payments, GitHub and GitLab for repository events, Shopify for orders, Slack for workspace events, Twilio for SMS and calls, HubSpot for CRM changes. Most of them sign their payloads, retry failed deliveries and let customers register their own endpoints. A webhook platform like Hook0 gives your product that same layer, so you can add webhooks to your API without building the delivery side yourself."
       },
       {
         "q": "Why use a webhook platform instead of building your own?",

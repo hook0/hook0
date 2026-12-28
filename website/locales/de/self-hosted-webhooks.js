@@ -147,7 +147,7 @@ module.exports = {
       { "enSlug": "hook0-vs-svix", "label": "Hook0 vs Svix" },
       { "enSlug": "hook0-vs-hookdeck", "label": "Hook0 vs Hookdeck" },
       { "enSlug": "build-vs-buy-webhooks", "label": "Build vs Buy Webhooks" },
-      { "enSlug": "webhook-cost-comparison", "label": "Webhook Cost Comparison" },
+      { "enSlug": "webhook-cost-comparison", "label": "Webhook-Kostenvergleich" },
       { "enSlug": "eu-webhook-infrastructure", "label": "EU Webhook Infrastructure" },
       { "enSlug": "sovereign-webhooks", "label": "Souveräne Webhooks" },
     ]

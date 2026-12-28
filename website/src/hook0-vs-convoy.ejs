@@ -59,6 +59,19 @@ var getPath = (locals.i18nHelpers && locals.i18nHelpers.getPath) ? locals.i18nHe
 </section>
 <% } %>
 
+<!-- Answers the navigational "convoy webhooks" intent before the comparison:
+     many visitors arrive knowing only the product name. -->
+<% if (t.whatIs) { %>
+<section class="section relative overflow-hidden">
+    <div class="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 animate-on-scroll">
+        <h2 class="text-display font-bold text-white text-center"><%= t.whatIs.h2 %></h2>
+        <% t.whatIs.paragraphs.forEach(function (p) { %>
+        <p class="mt-6 text-body-lg text-gray-300"><%- p %></p>
+        <% }); %>
+    </div>
+</section>
+<% } %>
+
 <!-- Key Differentiators -->
 <section class="section relative overflow-hidden">
     <div class="absolute inset-0 grid-pattern opacity-20"></div>
@@ -123,6 +136,98 @@ var getPath = (locals.i18nHelpers && locals.i18nHelpers.getPath) ? locals.i18nHe
         </div>
     </div>
 </section>
+
+<!-- Cost at the same monthly volume. The two vendors bill on different units
+     (daily event quota vs throughput tier), so the locale converts both to a
+     monthly bill; its notes carry the assumptions and the dates prices were read. -->
+<% if (t.cost) { %>
+<section class="section relative overflow-hidden">
+    <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-8 animate-on-scroll">
+            <h2 class="mt-4 text-display font-bold text-white"><%= t.cost.h2 %></h2>
+            <p class="mt-4 text-body-lg text-gray-400 max-w-3xl mx-auto"><%= t.cost.intro %></p>
+        </div>
+        <div class="animate-on-scroll overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <caption class="sr-only"><%= t.cost.caption %></caption>
+                <thead>
+                    <tr class="border-b border-white/10">
+                        <th scope="col" class="py-4 px-6 text-sm font-semibold text-gray-400"><%= t.cost.headers.volume %></th>
+                        <th scope="col" class="py-4 px-6 text-sm font-semibold text-green-400"><%= t.cost.headers.hook0 %></th>
+                        <th scope="col" class="py-4 px-6 text-sm font-semibold text-gray-400"><%= t.cost.headers.convoy %></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5">
+                    <% t.cost.rows.forEach(function (r) { %>
+                    <tr>
+                        <th scope="row" class="py-4 px-6 text-gray-300 font-normal"><%= r.volume %></th>
+                        <td class="py-4 px-6 text-green-400 font-medium"><%= r.hook0 %></td>
+                        <td class="py-4 px-6 text-gray-400"><%= r.convoy %></td>
+                    </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        </div>
+        <div class="mt-6 space-y-3 text-sm text-gray-500 max-w-4xl">
+            <% t.cost.notes.forEach(function (n) { %>
+            <p><%= n %></p>
+            <% }); %>
+        </div>
+        <p class="mt-6 text-body-lg text-gray-300 max-w-4xl"><%= t.cost.verdict %></p>
+    </div>
+</section>
+<% } %>
+
+<!-- Licences read as use cases: what each licence lets a team do with the
+     code, which is the question buyers ask, rather than the licence names. -->
+<% if (t.license) { %>
+<section class="section relative overflow-hidden">
+    <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-8 animate-on-scroll">
+            <h2 class="mt-4 text-display font-bold text-white"><%= t.license.h2 %></h2>
+            <p class="mt-4 text-body-lg text-gray-400 max-w-3xl mx-auto"><%= t.license.intro %></p>
+        </div>
+        <div class="animate-on-scroll overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <caption class="sr-only"><%= t.license.caption %></caption>
+                <thead>
+                    <tr class="border-b border-white/10">
+                        <th scope="col" class="py-4 px-6 text-sm font-semibold text-gray-400"><%= t.license.headers.useCase %></th>
+                        <th scope="col" class="py-4 px-6 text-sm font-semibold text-green-400"><%= t.license.headers.hook0 %></th>
+                        <th scope="col" class="py-4 px-6 text-sm font-semibold text-gray-400"><%= t.license.headers.convoy %></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5">
+                    <% t.license.rows.forEach(function (r) { %>
+                    <tr>
+                        <th scope="row" class="py-4 px-6 text-gray-300 font-normal"><%= r.useCase %></th>
+                        <td class="py-4 px-6 text-green-400"><%= r.hook0 %></td>
+                        <td class="py-4 px-6 text-gray-400"><%= r.convoy %></td>
+                    </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        </div>
+        <p class="mt-6 text-sm text-gray-500 max-w-4xl"><%= t.license.note %></p>
+    </div>
+</section>
+<% } %>
+
+<!-- Migration steps as an ordered list so readers and answer engines can
+     follow them one by one. -->
+<% if (t.migration) { %>
+<section class="section relative overflow-hidden">
+    <div class="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 animate-on-scroll">
+        <h2 class="text-display font-bold text-white text-center"><%= t.migration.h2 %></h2>
+        <p class="mt-6 text-body-lg text-gray-300"><%= t.migration.intro %></p>
+        <ol class="mt-6 space-y-4 list-decimal pl-6 text-gray-300">
+            <% t.migration.steps.forEach(function (s) { %>
+            <li><%- s %></li>
+            <% }); %>
+        </ol>
+    </div>
+</section>
+<% } %>
 
 <!-- FAQ Section -->
 <section class="section relative overflow-hidden">

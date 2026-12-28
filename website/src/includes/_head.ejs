@@ -518,6 +518,13 @@ function loadCrisp(){if(window.CRISP_WEBSITE_ID)return;var id=document.querySele
 </script>
 <% } %>
 
+<!-- ItemList Schema (pages that list alternatives, built from the page locale) -->
+<% if (locals.pageItemListSchema) { %>
+<script type="application/ld+json">
+<%- JSON.stringify(locals.pageItemListSchema, null, 2) %>
+</script>
+<% } %>
+
 <!-- WebPage freshness (dateModified) -->
 <% if (locals.pageModified && locals.pageCanonical) { %>
 <script type="application/ld+json">

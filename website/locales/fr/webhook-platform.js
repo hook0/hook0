@@ -5,9 +5,29 @@ module.exports = {
     "h2": "En bref",
     "body": "Hook0 est une plateforme de webhooks open source qui envoie tes events à tes abonnés avec des signatures HMAC-SHA256, des relances en deux temps qui s'espacent sur plusieurs jours, et des tentatives en échec conservées avec leur réponse quand un endpoint reste hors service. Chaque livraison est journalisée avec la requête, la réponse, le code de statut et la latence, et tu peux rejouer n'importe quel event depuis le tableau de bord. Un portail abonné prêt à l'emploi laisse tes utilisateurs gérer leurs endpoints, leurs secrets et leurs filtres d'events, donc le support arrête de traiter les tickets de rotation de secret. Fais-le tourner en auto-hébergé sur Docker ou Kubernetes, ou sur le cloud, gratuit jusqu'à 100 events par jour sans carte bancaire. Le même code SSPL-1.0 dans les deux cas, sans palier entreprise qui cache les fonctions utiles."
   },
+  "senders": {
+    "id": "services-webhooks",
+    "h2": "Quelles plateformes prennent en charge les webhooks ?",
+    "intro": "Stripe, PayPal, GitHub, GitLab, Shopify, Slack, Twilio et HubSpot envoient tous des webhooks. À chaque event, un paiement reçu ou une nouvelle commande par exemple, le service poste une requête HTTP POST vers l'URL que tu as déclarée. Un en-tête de signature te permet de vérifier que la requête vient bien de lui avant de traiter le payload.",
+    "caption": "Services qui envoient des webhooks, avec des exemples d'events et l'en-tête de signature à vérifier",
+    "head": ["Service", "Domaine", "Exemples d'events", "Signature à vérifier", "Tester un envoi"],
+    "rows": [
+      { "service": "Stripe", "domain": "Paiement", "events": ["payment_intent.succeeded", "invoice.paid"], "header": "Stripe-Signature", "scheme": "HMAC-SHA256 avec horodatage", "tester": { "label": "Testeur Stripe", "href": "/fr/testeur-webhook-stripe" } },
+      { "service": "PayPal", "domain": "Paiement", "events": ["PAYMENT.CAPTURE.COMPLETED"], "header": "PAYPAL-TRANSMISSION-SIG", "scheme": "signature RSA vérifiée avec le certificat de PayPal", "tester": { "label": "Testeur de webhooks", "href": "/fr/testeur-webhook" } },
+      { "service": "GitHub", "domain": "Code", "events": ["push", "pull_request"], "header": "X-Hub-Signature-256", "scheme": "HMAC-SHA256", "tester": { "label": "Testeur GitHub", "href": "/fr/testeur-webhook-github" } },
+      { "service": "GitLab", "domain": "Code", "events": ["Push Hook", "Merge Request Hook"], "header": "webhook-signature", "scheme": "HMAC-SHA256 avec un jeton de signature", "tester": { "label": "Testeur de webhooks", "href": "/fr/testeur-webhook" } },
+      { "service": "Shopify", "domain": "E-commerce", "events": ["orders/create", "app/uninstalled"], "header": "X-Shopify-Hmac-Sha256", "scheme": "HMAC-SHA256 encodé en base64", "tester": { "label": "Testeur Shopify (en anglais)", "href": "/shopify-webhook-tester" } },
+      { "service": "Slack", "domain": "Messagerie", "events": ["app_mention", "message.channels"], "header": "X-Slack-Signature", "scheme": "HMAC-SHA256 avec horodatage", "tester": { "label": "Testeur de webhooks", "href": "/fr/testeur-webhook" } },
+      { "service": "Twilio", "domain": "SMS et appels", "eventsText": "SMS entrant, changement de statut d'un message ou d'un appel", "header": "X-Twilio-Signature", "scheme": "HMAC-SHA1 sur l'URL et les paramètres", "tester": { "label": "Testeur de webhooks", "href": "/fr/testeur-webhook" } },
+      { "service": "HubSpot", "domain": "CRM", "events": ["contact.creation", "deal.propertyChange"], "header": "X-HubSpot-Signature-v3", "scheme": "HMAC-SHA256 avec horodatage", "tester": { "label": "Testeur de webhooks", "href": "/fr/testeur-webhook" } }
+    ],
+    "note": "Noms d'en-têtes et d'events tirés de la documentation publique de chaque service, en décembre 2026. GitLab signe en HMAC-SHA256 quand un jeton de signature est configuré. Son ancien en-tête X-Gitlab-Token transmet le secret en clair.",
+    "hook0": "Chacun de ces services a construit sa propre couche d'envoi, avec la signature, les relances et le journal des livraisons. Hook0 te donne cette couche pour ton API. Tu appelles Hook0 à chaque event, et Hook0 signe le payload en HMAC-SHA256, le livre à chaque abonné, relance en cas d'échec et garde chaque tentative pour le rejeu.",
+    "link": { "label": "Tutoriel en anglais pour envoyer des webhooks signés comme Stripe avec Hook0", "href": "https://documentation.hook0.com/tutorials/build-stripe-like-webhooks" }
+  },
   pageTitle: 'Plateforme webhooks en Europe, alignée RGPD | Hook0',
-  pageDescription: 'Plateforme webhooks open source (SSPL-1.0) : HMAC, relances, rejeu des events, portail abonnés. Données en France (Clever Cloud).',
-  "pageModified": "2026-06-25",
+  pageDescription: 'Stripe, GitHub, Shopify, Slack : quels services envoient des webhooks et quelle signature vérifier. Hook0, plateforme webhook open source pour en envoyer.',
+  "pageModified": "2026-12-24",
   "track": "fr-webhook-plateforme",
   "hero": {
     "eyebrow": "Plateforme de webhooks",
@@ -140,7 +160,7 @@ module.exports = {
       },
       {
         "q": "Quelles plateformes prennent en charge les webhooks ?",
-        "a": "La plupart des API SaaS que les développeurs intègrent envoient des webhooks : Stripe et PayPal pour les paiements, GitHub et GitLab pour les événements de dépôt, Shopify pour les commandes, Slack pour l'activité d'un espace de travail, Twilio pour les SMS et les appels, HubSpot pour les changements dans le CRM. Chacune signe ses payloads, relance les livraisons en échec et laisse ses clients déclarer leurs propres endpoints. Une plateforme de webhooks comme Hook0 apporte cette même couche à ton produit : tu ajoutes des webhooks à ton API sans développer toi-même la partie livraison."
+        "a": "La plupart des API SaaS que les développeurs intègrent envoient des webhooks : Stripe et PayPal pour les paiements, GitHub et GitLab pour les événements de dépôt, Shopify pour les commandes, Slack pour l'activité d'un espace de travail, Twilio pour les SMS et les appels, HubSpot pour les changements dans le CRM. La plupart signent leurs payloads, relancent les livraisons en échec et laissent leurs clients déclarer leurs propres endpoints. Une plateforme de webhooks comme Hook0 apporte cette même couche à ton produit : tu ajoutes des webhooks à ton API sans développer toi-même la partie livraison."
       },
       {
         "q": "Pourquoi utiliser une plateforme plutôt que la construire ?",

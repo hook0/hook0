@@ -146,7 +146,7 @@ module.exports = {
       { "enSlug": "gdpr-subprocessors", "label": "DSGVO-Unterauftragsverarbeiter" },
       { "enSlug": "security", "label": "Sicherheit" },
       { "enSlug": "pricing", "label": "Preise" },
-      { "enSlug": "webhook-cost-comparison", "label": "Webhook-Kostenvergleich (auf Englisch)" }
+      { "enSlug": "webhook-cost-comparison", "label": "Webhook-Kostenvergleich" }
     ]
   }
 };

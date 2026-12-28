@@ -1,8 +1,8 @@
 // Per-page strings for webhook-playground (EN base).
 // VERBATIM extraction from the legacy inline template; do not humanize.
 module.exports = {
-  pageTitle: 'Free Webhook Tester Online; Test & Debug Webhooks Instantly | Hook0',
-  pageDescription: 'Free webhook tester; no signup. Send test events, inspect payloads, verify HMAC signatures, debug delivery. Works with Stripe, GitHub, Shopify webhooks. Open-source.',
+  pageTitle: 'Free Webhook Tester Online: Test and Debug Webhooks | Hook0',
+  pageDescription: 'Free webhook tester, no signup. Send test events, inspect payloads, check HMAC signatures and debug Stripe, GitHub or Shopify webhooks. Open source (SSPL-1.0).',
   hero: {
     badge: 'Free, no signup required.',
     titleBefore: 'Test webhooks',

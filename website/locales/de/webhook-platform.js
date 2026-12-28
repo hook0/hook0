@@ -5,9 +5,29 @@ module.exports = {
     "h2": "Kurz gesagt",
     "body": "Hook0 ist eine quelloffene Webhook-Plattform, die deine Events mit HMAC-SHA256-Signaturen an deine Abonnenten sendet, mit zweistufigen Wiederholungen, die sich über Tage strecken, und fehlgeschlagenen Versuchen, die samt Antwort gespeichert bleiben, wenn ein Endpunkt ausfällt. Jede Zustellung wird mit Anfrage, Antwort, Statuscode und Latenz protokolliert, und du kannst jedes Event über das Dashboard erneut abspielen. Ein einsatzfertiges Abonnenten-Portal lässt deine Nutzer ihre eigenen Endpunkte, Secrets und Event-Filter verwalten, sodass der Support keine Tickets zur Secret-Rotation mehr bearbeitet. Betreibe es selbst-gehostet auf Docker oder Kubernetes oder in der Cloud, kostenlos für 100 Events pro Tag ohne Kreditkarte. Derselbe SSPL-1.0-Code in beiden Fällen, ohne Enterprise-Stufe, die die nützlichen Teile versteckt."
   },
+  "senders": {
+    "id": "dienste-mit-webhooks",
+    "h2": "Welche Plattformen unterstützen Webhooks?",
+    "intro": "Stripe, PayPal, GitHub, GitLab, Shopify, Slack, Twilio und HubSpot verschicken alle Webhooks. Bei jedem Event, etwa einer eingegangenen Zahlung oder einer neuen Bestellung, sendet der Dienst einen HTTP-POST an die URL, die du hinterlegt hast. Über einen Signatur-Header prüfst du, dass die Anfrage wirklich von diesem Dienst kommt, bevor du den Payload verarbeitest.",
+    "caption": "Dienste, die Webhooks verschicken, mit Beispiel-Events und dem zu prüfenden Signatur-Header",
+    "head": ["Dienst", "Bereich", "Beispiel-Events", "Zu prüfende Signatur", "Zustellung testen"],
+    "rows": [
+      { "service": "Stripe", "domain": "Zahlungen", "events": ["payment_intent.succeeded", "invoice.paid"], "header": "Stripe-Signature", "scheme": "HMAC-SHA256 mit Zeitstempel", "tester": { "label": "Stripe-Webhook-Tester", "href": "/de/stripe-webhook-tester" } },
+      { "service": "PayPal", "domain": "Zahlungen", "events": ["PAYMENT.CAPTURE.COMPLETED"], "header": "PAYPAL-TRANSMISSION-SIG", "scheme": "RSA-Signatur, geprüft mit dem Zertifikat von PayPal", "tester": { "label": "Webhook-Tester", "href": "/de/webhook-tester" } },
+      { "service": "GitHub", "domain": "Code", "events": ["push", "pull_request"], "header": "X-Hub-Signature-256", "scheme": "HMAC-SHA256", "tester": { "label": "GitHub-Webhook-Tester", "href": "/de/github-webhook-tester" } },
+      { "service": "GitLab", "domain": "Code", "events": ["Push Hook", "Merge Request Hook"], "header": "webhook-signature", "scheme": "HMAC-SHA256 mit einem Signatur-Token", "tester": { "label": "Webhook-Tester", "href": "/de/webhook-tester" } },
+      { "service": "Shopify", "domain": "E-Commerce", "events": ["orders/create", "app/uninstalled"], "header": "X-Shopify-Hmac-Sha256", "scheme": "HMAC-SHA256, base64-kodiert", "tester": { "label": "Shopify-Webhook-Tester (auf Englisch)", "href": "/shopify-webhook-tester" } },
+      { "service": "Slack", "domain": "Messaging", "events": ["app_mention", "message.channels"], "header": "X-Slack-Signature", "scheme": "HMAC-SHA256 mit Zeitstempel", "tester": { "label": "Webhook-Tester", "href": "/de/webhook-tester" } },
+      { "service": "Twilio", "domain": "SMS und Telefonie", "eventsText": "Eingehende SMS, Statusänderung einer Nachricht oder eines Anrufs", "header": "X-Twilio-Signature", "scheme": "HMAC-SHA1 über URL und Parameter", "tester": { "label": "Webhook-Tester", "href": "/de/webhook-tester" } },
+      { "service": "HubSpot", "domain": "CRM", "events": ["contact.creation", "deal.propertyChange"], "header": "X-HubSpot-Signature-v3", "scheme": "HMAC-SHA256 mit Zeitstempel", "tester": { "label": "Webhook-Tester", "href": "/de/webhook-tester" } }
+    ],
+    "note": "Header- und Event-Namen stammen aus der öffentlichen Dokumentation des jeweiligen Dienstes, Stand Dezember 2026. GitLab signiert mit HMAC-SHA256, wenn ein Signatur-Token gesetzt ist. Der ältere Header X-Gitlab-Token überträgt das Secret im Klartext.",
+    "hook0": "Jeder dieser Dienste hat seine eigene Versandschicht gebaut, mit Signatur, Wiederholungen und Zustellprotokoll. Hook0 liefert diese Schicht für deine API. Du rufst Hook0 bei jedem Event auf, und Hook0 signiert den Payload mit HMAC-SHA256, stellt ihn jedem Abonnenten zu, wiederholt fehlgeschlagene Versuche und bewahrt jeden Versuch für das Replay auf.",
+    "link": { "label": "Tutorial auf Englisch: signierte Webhooks wie bei Stripe mit Hook0 versenden", "href": "https://documentation.hook0.com/tutorials/build-stripe-like-webhooks" }
+  },
   pageTitle: 'Webhook-Plattform in Europa, DSGVO-konform betrieben',
   pageDescription: 'Open-Source-Webhook-Plattform (SSPL-1.0): HMAC, Retries, Event-Replay, Subscriber-Portal. Daten in Frankreich (Clever Cloud).',
-  "pageModified": "2026-06-25",
+  "pageModified": "2026-12-24",
   "track": "de-webhook-plattform",
   "hero": {
     "eyebrow": "Webhook-Plattform",
@@ -140,7 +160,7 @@ module.exports = {
       },
       {
         "q": "Welche Plattformen unterstützen Webhooks?",
-        "a": "Die meisten SaaS-APIs, die Entwickler anbinden, verschicken Webhooks: Stripe und PayPal für Zahlungen, GitHub und GitLab für Repository-Events, Shopify für Bestellungen, Slack für Aktivitäten im Workspace, Twilio für SMS und Anrufe, HubSpot für Änderungen im CRM. Jede davon signiert ihre Payloads, wiederholt fehlgeschlagene Zustellungen und lässt Kunden eigene Endpoints registrieren. Eine Webhook-Plattform wie Hook0 gibt deinem Produkt genau diese Schicht, damit du deiner API Webhooks hinzufügst, ohne die Zustellung selbst zu bauen."
+        "a": "Die meisten SaaS-APIs, die Entwickler anbinden, verschicken Webhooks: Stripe und PayPal für Zahlungen, GitHub und GitLab für Repository-Events, Shopify für Bestellungen, Slack für Aktivitäten im Workspace, Twilio für SMS und Anrufe, HubSpot für Änderungen im CRM. Die meisten signieren ihre Payloads, wiederholen fehlgeschlagene Zustellungen und lassen Kunden eigene Endpoints registrieren. Eine Webhook-Plattform wie Hook0 gibt deinem Produkt genau diese Schicht, damit du deiner API Webhooks hinzufügst, ohne die Zustellung selbst zu bauen."
       },
       {
         "q": "Warum eine Webhook-Plattform nutzen, statt selbst zu bauen?",

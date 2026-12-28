@@ -96,8 +96,8 @@ module.exports = {
       }
     ],
     "footnote": "Quellen: die öffentlichen Preisseiten der Anbieter, zuletzt geprüft am 2026-07-16. Anbieter ändern ihre Preise, prüfe also auch deren Seiten. Etwas veraltet entdeckt? Sag uns Bescheid, wir korrigieren es.",
-    "footLabel": "Den vollständigen Webhook-Kostenvergleich lesen (auf Englisch) →",
-    "footHref": "/webhook-cost-comparison"
+    "footLabel": "Den vollständigen Webhook-Kostenvergleich lesen →",
+    "footHref": "/de/webhook-kostenvergleich"
   },
   "ownership": {
     "eyebrow": "Eigentum",
@@ -155,7 +155,7 @@ module.exports = {
       { "label": "Webhook API", "href": "/de/webhook-api" },
       { "label": "MCP-Server für Webhooks", "href": "/de/mcp-server-fuer-webhooks" },
       { "label": "Build vs. Buy Webhooks", "href": "/de/build-vs-buy-webhooks" },
-      { "label": "Webhook-Kostenvergleich (auf Englisch)", "href": "/webhook-cost-comparison" },
+      { "label": "Webhook-Kostenvergleich", "href": "/de/webhook-kostenvergleich" },
       { "label": "EU-Webhook-Infrastruktur (auf Englisch)", "href": "/eu-webhook-infrastructure" },
       { "label": "Selbst gehostete Webhooks", "href": "/de/selbst-gehostete-webhooks" },
       { "label": "Preise", "href": "/de/preise" }

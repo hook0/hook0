@@ -81,6 +81,22 @@ function faqToSchema(faq, lang) {
   };
 }
 
+// Build an ItemList schema from a page's `itemList` ({ name, items: [{ name,
+// enSlug }] }). URLs point to our own comparison page for each entry, so the
+// list in JSON-LD matches the links a reader sees on the page.
+function itemListToSchema(list, lang) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: list.name,
+    inLanguage: lang,
+    numberOfItems: list.items.length,
+    itemListElement: list.items.map(function (x, i) {
+      return { '@type': 'ListItem', position: i + 1, name: x.name, url: SITE_URL + getPath(x.enSlug, lang) };
+    }),
+  };
+}
+
 // COMPLETE page-meta object, every key defaulted. Each per-locale entry calls
 // Object.assign(locals, getPageLocals(enSlug, lang)) so no page key bleeds from
 // the previously-rendered page (parcel-transformer-ejs shares one mutable
@@ -116,6 +132,7 @@ function getPageLocals(enSlug, lang) {
     pageNoindex: page.pageNoindex || false,
     pageFAQSchema: (page.faq && page.faq.items) ? faqToSchema(page.faq.items, lang) : null,
     pageSchema: page.pageSchema || null,
+    pageItemListSchema: (page.itemList && page.itemList.items) ? itemListToSchema(page.itemList, lang) : null,
     pageBreadcrumb: page.breadcrumb || null,
     chrome,
     t,
@@ -129,5 +146,5 @@ function configLines() {
 
 module.exports = {
   LOCALES, BASE_LANG, SITE_URL, slugs,
-  getLocale, getSlug, getPath, getAlternates, langsForPage, faqToSchema, getPageLocals, configLines,
+  getLocale, getSlug, getPath, getAlternates, langsForPage, faqToSchema, itemListToSchema, getPageLocals, configLines,
 };
