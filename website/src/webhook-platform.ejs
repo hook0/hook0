@@ -64,6 +64,51 @@ var t = locals.t;
 </section>
 <% } %>
 
+<!-- Services that send webhooks: answers the "which platforms support
+     webhooks" list intent with a plain HTML table (service, sample events,
+     signature header, tester link), then ties it back to the sending side
+     Hook0 covers. Rendered only when the locale supplies `t.senders`. -->
+<% if (t.senders) { %>
+<section class="section relative overflow-hidden" id="<%= t.senders.id %>">
+    <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mx-auto mb-10 animate-on-scroll">
+            <h2 class="text-display font-bold text-white text-center"><%= t.senders.h2 %></h2>
+            <p class="mt-6 text-body-lg text-gray-300"><%= t.senders.intro %></p>
+        </div>
+
+        <div class="animate-on-scroll overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <caption class="sr-only"><%= t.senders.caption %></caption>
+                <thead>
+                    <tr class="border-b border-white/10">
+                        <% t.senders.head.forEach(function (h) { %>
+                        <th scope="col" class="py-4 px-4 text-sm font-semibold text-gray-400"><%= h %></th>
+                        <% }); %>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5">
+                    <% t.senders.rows.forEach(function (r) { %>
+                    <tr>
+                        <th scope="row" class="py-4 px-4 text-white font-medium"><%= r.service %></th>
+                        <td class="py-4 px-4 text-gray-400"><%= r.domain %></td>
+                        <td class="py-4 px-4 text-gray-400"><% if (r.eventsText) { %><%= r.eventsText %><% } else { r.events.forEach(function (e, i) { %><%= i ? ', ' : '' %><code class="text-gray-300"><%= e %></code><% }); } %></td>
+                        <td class="py-4 px-4 text-gray-400"><code class="text-gray-300"><%= r.header %></code>, <%= r.scheme %></td>
+                        <td class="py-4 px-4"><a href="<%= r.tester.href %>" class="text-indigo-400 hover:text-indigo-300 underline"><%= r.tester.label %></a></td>
+                    </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="max-w-3xl mx-auto mt-8 space-y-4 text-body text-gray-400 animate-on-scroll">
+            <p><%= t.senders.note %></p>
+            <p class="text-gray-300"><%= t.senders.hook0 %></p>
+            <p><a href="<%= t.senders.link.href %>" class="text-indigo-400 hover:text-indigo-300 underline"><%= t.senders.link.label %></a></p>
+        </div>
+    </div>
+</section>
+<% } %>
+
 <!-- Capabilities -->
 <section class="section relative overflow-hidden">
     <div class="absolute inset-0 grid-pattern opacity-20"></div>

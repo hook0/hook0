@@ -13,7 +13,7 @@
         and the legacy flat nav from one build to the next. Load the English
         chrome explicitly; the next line then resets every page-meta key. %>
     <% if (locals.i18nHelpers) { Object.assign(locals, locals.i18nHelpers.getPageLocals('404', 'en')); } %>
-    <% Object.assign(locals, { pageNoindex: true, pageCanonical: null, pageHreflang: null, pageFAQSchema: null, pageSchema: null, pageImage: null, pageModified: null, pageType: 'website', pageTitle: null, pageDescription: null, pageLang: 'en' }); %>
+    <% Object.assign(locals, { pageNoindex: true, pageCanonical: null, pageHreflang: null, pageFAQSchema: null, pageItemListSchema: null, pageSchema: null, pageImage: null, pageModified: null, pageType: 'website', pageTitle: null, pageDescription: null, pageLang: 'en' }); %>
     <%- include('./includes/_head.ejs') %>
 </head>
 <body class="error-404-page">

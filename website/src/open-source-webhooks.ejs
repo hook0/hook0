@@ -74,6 +74,43 @@ var t = locals.t;
 </section>
 <% } %>
 
+<!-- "Webhook server" covers several jobs: sending to customers, running a
+     script on an incoming request, testing locally, signing in your own code.
+     This table sends each reader to the right kind of tool before the
+     sending-server comparison below. Rendered only when the locale supplies
+     `t.jobs`. -->
+<% if (t.jobs) { %>
+<section class="section relative overflow-hidden">
+    <div class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-12 animate-on-scroll">
+            <h2 class="text-display font-bold text-white"><%= t.jobs.h2 %></h2>
+            <p class="mt-4 text-gray-400 max-w-3xl mx-auto"><%= t.jobs.intro %></p>
+        </div>
+
+        <div class="animate-on-scroll overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="border-b border-white/10">
+                        <% ['job', 'tools', 'note'].forEach(function (k) { %>
+                        <th scope="col" class="py-4 px-4 text-sm font-semibold text-gray-400 uppercase tracking-wider"><%= t.jobs.columns[k] %></th>
+                        <% }); %>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5">
+                    <% t.jobs.rows.forEach(function (r) { %>
+                    <tr class="hover:bg-white/5 transition-colors">
+                        <th scope="row" class="py-4 px-4 font-semibold text-white"><%= r.job %></th>
+                        <td class="py-4 px-4 text-gray-300"><%= r.tools %></td>
+                        <td class="py-4 px-4 text-gray-400"><%= r.note %></td>
+                    </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+<% } %>
+
 <!-- Project comparison: one row per open-source webhook server, so a reader
      (or an answer engine) gets license, stack, self-hosting, portal and managed
      offer in one table, plus whether the OSI approves the license. Every
@@ -113,6 +150,70 @@ var t = locals.t;
                 </tbody>
             </table>
         </div>
+    </div>
+</section>
+<% } %>
+
+<!-- License by use case: the question a team actually asks ("can we use it to
+     send our own product's webhooks?") answered per license family, since a
+     bare license name does not tell a reader what they are allowed to do.
+     Rendered only when the locale supplies `t.licenseUse`. -->
+<% if (t.licenseUse) { %>
+<section class="section relative overflow-hidden">
+    <div class="absolute inset-0 grid-pattern opacity-20"></div>
+    <div class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-12 animate-on-scroll">
+            <h2 class="text-display font-bold text-white"><%= t.licenseUse.h2 %></h2>
+            <p class="mt-4 text-gray-400 max-w-3xl mx-auto"><%= t.licenseUse.intro %></p>
+        </div>
+
+        <div class="animate-on-scroll overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="border-b border-white/10">
+                        <% ['use', 'sspl', 'elv2', 'permissive'].forEach(function (k) { %>
+                        <th scope="col" class="py-4 px-4 text-sm font-semibold <%= k === 'sspl' ? 'text-green-400' : 'text-gray-400' %> uppercase tracking-wider"><%= t.licenseUse.columns[k] %></th>
+                        <% }); %>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5">
+                    <% t.licenseUse.rows.forEach(function (r) { %>
+                    <tr class="hover:bg-white/5 transition-colors">
+                        <th scope="row" class="py-4 px-4 font-semibold text-white"><%= r.use %></th>
+                        <td class="py-4 px-4 text-gray-300"><%= r.sspl %></td>
+                        <td class="py-4 px-4 text-gray-400"><%= r.elv2 %></td>
+                        <td class="py-4 px-4 text-gray-400"><%= r.permissive %></td>
+                    </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        </div>
+        <p class="mt-6 text-sm text-gray-500 max-w-3xl mx-auto text-center"><%= t.licenseUse.note %></p>
+    </div>
+</section>
+<% } %>
+
+<!-- Self-hosting quickstart: the commands from the Docker Compose guide in
+     the documentation, so the page shows what running Hook0 yourself takes.
+     Rendered only when the locale supplies `t.quickstart`. -->
+<% if (t.quickstart) { %>
+<section class="section relative overflow-hidden">
+    <div class="absolute inset-0 grid-pattern opacity-20"></div>
+    <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-12 animate-on-scroll">
+            <h2 class="text-display font-bold text-white"><%= t.quickstart.h2 %></h2>
+            <p class="mt-4 text-body-lg text-gray-400"><%= t.quickstart.intro %></p>
+        </div>
+
+        <ol class="space-y-6">
+            <% t.quickstart.steps.forEach(function (s, i) { %>
+            <li class="animate-on-scroll card card--glow p-6">
+                <h3 class="text-lg font-semibold text-white mb-3"><%= (i + 1) + '. ' + s.label %></h3>
+                <pre class="text-sm text-gray-300 overflow-x-auto"><code><%= s.code %></code></pre>
+            </li>
+            <% }); %>
+        </ol>
+        <p class="mt-6 text-gray-400"><%- t.quickstart.noteHtml %></p>
     </div>
 </section>
 <% } %>

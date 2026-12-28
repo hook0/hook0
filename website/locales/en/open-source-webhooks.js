@@ -8,13 +8,13 @@ module.exports = {
     "body": "Pick Hook0 if you want the code you self-host to be the code that runs in the managed cloud. Its server is open-source under SSPL-1.0 (not an OSI-approved license), runs on Docker or Kubernetes with every feature included, and Hook0 Cloud is EU-hosted from €59/month. The other projects differ mostly on license and on where the customer portal lives. Svix has an MIT core, and its App Portal is documented for the hosted service. Convoy uses the Elastic License 2.0 and puts Portal Links in a paid self-hosted plan. Hookdeck Outpost (Apache-2.0) includes a per-tenant portal but needs PostgreSQL, Redis and a message queue. WebhookX (Apache-2.0) keeps multi-tenancy behind a commercial license and documents no managed cloud."
   },
   "pageTitle": "Best Open-Source Webhook Server (2026) | Hook0",
-  "pageDescription": "Open-source webhook servers compared: Hook0 (SSPL-1.0), Svix (MIT core), Convoy (ELv2), Hookdeck Outpost and WebhookX (Apache-2.0). License, stack, portal.",
-  "pageModified": "2026-12-05",
+  "pageDescription": "Open-source webhook servers to self-host, compared: Hook0, Svix, Convoy, Hookdeck Outpost, WebhookX. License, dependencies, portal, and a 3-command quickstart.",
+  "pageModified": "2026-12-24",
   "track": "oss-webhooks",
   "hero": {
-    "titleLine1": "Best Open-Source",
-    "titleLine2": "Webhook Server",
-    "subtitle": "Hook0 is open-source under SSPL-1.0; audit every line of code, self-host for compliance, or use Hook0 Cloud for managed infrastructure, automatic updates, and EU hosting. Bootstrapped, no open-core tricks.",
+    "titleLine1": "Best Open-Source Webhook Servers",
+    "titleLine2": "to Self-Host in 2026",
+    "subtitle": "An open-source webhook server queues your events, signs each payload, retries failed deliveries and logs every attempt, on servers you run. This page compares the five built to send webhooks to your customers (Hook0, Svix, Convoy, Hookdeck Outpost and WebhookX) on license, dependencies and what the free code leaves out. Hook0 is our project. It is open-source under SSPL-1.0 and runs self-hosted on Docker or Kubernetes, or on Hook0 Cloud in the EU.",
     "ctaPrimary": "Start Free on Cloud",
     "ctaPrimaryTrack": "oss-webhooks-hero-cloud-signup",
     "ctaSecondary": "Try the Playground",
@@ -52,6 +52,37 @@ module.exports = {
       }
     ]
   },
+  "jobs": {
+    "h2": "Which kind of webhook server do you need?",
+    "intro": "Searches for an open-source webhook server mix four different jobs. Find the row that matches yours. The rest of this page covers the first one.",
+    "columns": {
+      "job": "Your job",
+      "tools": "Open-source tools to look at",
+      "note": "What to know"
+    },
+    "rows": [
+      {
+        "job": "Send webhooks to your customers",
+        "tools": "Hook0, Svix, Convoy, Hookdeck Outpost, WebhookX",
+        "note": "A queue, per-customer subscriptions, signed payloads, retries and a log of every delivery. Compared in the tables below."
+      },
+      {
+        "job": "Run a script when a webhook arrives",
+        "tools": "adnanh/webhook (MIT, Go), webhookd (MIT, Go)",
+        "note": "A small HTTP listener that runs a shell command, for example a redeploy on git push. No outbound queue and no retries toward third parties."
+      },
+      {
+        "job": "Inspect or test webhooks while you develop",
+        "tools": "webhook.site (MIT, self-hostable), smee.io (MIT), the Hook0 CLI (hook0 listen)",
+        "note": "Capture, read and forward requests to localhost. The smee.io README says it is meant for development, not production."
+      },
+      {
+        "job": "Sign and verify payloads in your own code",
+        "tools": "Standard Webhooks libraries, Hook0 SDKs (MIT)",
+        "note": "A library inside your app, with no server to run. Queueing and retries stay your job."
+      }
+    ]
+  },
   "projects": {
     "h2": "Five open-source webhook servers side by side",
     "intro": "Each line comes from the project's public repository, documentation or pricing page, checked between 24 November and 5 December 2026. The sources are listed at the bottom of this page.",
@@ -69,7 +100,7 @@ module.exports = {
         "project": "Hook0",
         "license": "SSPL-1.0 for the server, MIT for the SDKs",
         "osi": "Server: no. SDKs: yes",
-        "stack": "Rust, PostgreSQL (Pulsar + S3 optional)",
+        "stack": "Rust, PostgreSQL 18+ (Pulsar + S3 optional)",
         "selfHost": "Docker Compose, Kubernetes",
         "portal": "Subscriptions API and dashboard",
         "managed": "Hook0 Cloud, EU-hosted, free tier then from €59/month"
@@ -111,6 +142,68 @@ module.exports = {
         "managed": "None documented"
       }
     ]
+  },
+  "licenseUse": {
+    "h2": "What each license lets you do with a webhook server",
+    "intro": "A license name does not tell a team what it may do with a server. This table answers that question for the licenses used by the five projects above.",
+    "columns": {
+      "use": "What you want to do",
+      "sspl": "SSPL-1.0 (Hook0 server)",
+      "elv2": "Elastic License 2.0 (Convoy)",
+      "permissive": "MIT or Apache-2.0 (Svix, Hookdeck Outpost, WebhookX)"
+    },
+    "rows": [
+      {
+        "use": "Run it on your own servers for free",
+        "sspl": "Yes, with every feature",
+        "elv2": "Yes. Convoy's free Community edition is limited to one user, one organisation and two projects",
+        "permissive": "Yes. WebhookX keeps multi-tenancy and secret management under a commercial license"
+      },
+      {
+        "use": "Send your own product's webhooks to your customers",
+        "sspl": "Yes. The SSPL condition applies only when you offer Hook0 itself to others as a service",
+        "elv2": "Yes",
+        "permissive": "Yes"
+      },
+      {
+        "use": "Change the code and keep your changes private",
+        "sspl": "Yes, unless you offer the modified Hook0 to third parties as a service. The Hook0 README also asks you not to work around license-key functionality",
+        "elv2": "Yes, but you may not remove or work around license-key checks",
+        "permissive": "Yes"
+      },
+      {
+        "use": "Sell the webhook server itself as a hosted service",
+        "sspl": "Only if you publish the source code of the whole stack that runs the service",
+        "elv2": "No",
+        "permissive": "Yes"
+      },
+      {
+        "use": "Pass a policy that accepts only OSI-approved licenses",
+        "sspl": "No for the server. The Hook0 SDKs are MIT",
+        "elv2": "No",
+        "permissive": "Yes"
+      }
+    ],
+    "note": "A plain-language reading of each license text, checked on 24 December 2026. It is not legal advice. For an edge case, read the license itself or ask your counsel."
+  },
+  "quickstart": {
+    "h2": "Run Hook0 on your machine in three commands",
+    "intro": "These steps come from the Docker Compose guide in the Hook0 documentation. The stack starts PostgreSQL, the API, the output worker, the dashboard and Mailpit to catch test emails. The first build compiles the Rust code, so give it a few minutes.",
+    "steps": [
+      {
+        "label": "Clone the repository",
+        "code": "git clone https://gitlab.com/hook0/hook0.git\ncd hook0"
+      },
+      {
+        "label": "Start the stack",
+        "code": "docker compose -f docker-compose.yaml up --build --detach"
+      },
+      {
+        "label": "Create your account",
+        "code": "curl http://localhost:8081/api/v1/register \\\n  -X POST \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"email\": \"you@example.com\", \"first_name\": \"Ada\", \"last_name\": \"Lovelace\", \"password\": \"a-long-passphrase\"}'"
+      }
+    ],
+    "noteHtml": "Confirm your address in Mailpit at http://localhost:8025, then open the dashboard at http://localhost:8001. The Compose file, the Kubernetes manifests and the Helm chart in the repository are development setups. They turn off the target address check (<code>DISABLE_TARGET_IP_CHECK</code>) so a local stack can deliver to localhost. For production, follow the <a href=\"https://documentation.hook0.com/self-hosting\" class=\"text-indigo-400 hover:text-indigo-300 underline\">self-hosting guide</a> with PostgreSQL 18 or later, and leave that flag at <code>false</code>."
   },
   "comparison": {
     "h2": "Webhook Licensing Models Compared",
@@ -211,6 +304,14 @@ module.exports = {
     "h2": "Common Questions",
     "items": [
       {
+        "q": "What is an open-source webhook server?",
+        "a": "It is the service that sends HTTP callbacks to your customers' endpoints when something happens in your product, with code you can read and run on your own infrastructure. It stores each event, signs the payload, retries failed deliveries with backoff and logs every attempt. Hook0, Svix, Convoy, Hookdeck Outpost and WebhookX all do this. Their licenses differ, as the table above shows, and so do their dependencies and the features their free code includes."
+      },
+      {
+        "q": "What is the best open-source webhook management tool?",
+        "a": "It depends on the job and on your license policy. To send webhooks to customers with every feature in the free code and an EU-hosted cloud next to it, Hook0 fits. If your company accepts only OSI-approved licenses, look at the Svix server (MIT) or Hookdeck Outpost (Apache-2.0); Outpost can also deliver to queues such as SQS and Kafka. To run a script when a webhook arrives, adnanh/webhook is simpler than any of them. To inspect requests while you develop, use webhook.site or the Hook0 CLI."
+      },
+      {
         "q": "Is Hook0 open-source?",
         "a": "Yes. Hook0 is open-source under the SSPL-1.0 license. Every line of code is on GitHub and GitLab. There is no proprietary enterprise edition. The Open Source Initiative has not approved SSPL-1.0, as explained below."
       },
@@ -245,6 +346,18 @@ module.exports = {
       {
         "q": "What is Hookdeck Outpost, and how does it compare with Hook0?",
         "a": "Outpost is the outbound delivery engine from Hookdeck: Go, Apache-2.0, multi-tenant, with a portal per tenant. Self-hosted, it runs on PostgreSQL, Redis and a RabbitMQ or SQS queue; managed, Hookdeck charges $10 per million events after the first 50,000. Hook0 runs on PostgreSQL alone for most setups, adding Pulsar and S3 only for high throughput, and its managed cloud is hosted in the EU."
+      },
+      {
+        "q": "Can I use Hook0 under the SSPL to send webhooks from my own SaaS?",
+        "a": "Yes. Self-hosting Hook0 to deliver your product's webhooks to your customers is free and adds no obligation. The SSPL condition applies when you offer Hook0 itself to third parties as a managed service. In that case you must publish the source code of the stack that runs it."
+      },
+      {
+        "q": "Does Hook0 support Standard Webhooks signatures?",
+        "a": "Yes, as an option on self-hosted instances. Set STANDARD_WEBHOOKS_SIGNATURE_ENABLED=true on the output worker and each delivery carries the webhook-id, webhook-timestamp and webhook-signature headers next to Hook0's own X-Hook0-Signature header. The option is off by default."
+      },
+      {
+        "q": "Which destinations can Hook0 deliver to?",
+        "a": "HTTP and HTTPS endpoints. Hook0 does not write to message queues, object storage or event buses. If you need SQS, Kafka, S3 or EventBridge as destinations, Hookdeck Outpost lists them."
       }
     ]
   },
@@ -295,7 +408,7 @@ module.exports = {
       {
         "label": "Hookdeck Outpost source and license on GitHub",
         "url": "https://github.com/hookdeck/outpost",
-        "consulted": "2026-12-05"
+        "consulted": "2026-12-24"
       },
       {
         "label": "Hookdeck Outpost pricing",
@@ -311,9 +424,44 @@ module.exports = {
         "label": "WebhookX v1.2.0 release notes",
         "url": "https://github.com/webhookx-io/webhookx/releases/tag/v1.2.0",
         "consulted": "2026-11-25"
+      },
+      {
+        "label": "SSPL-1.0 license text in the Hook0 repository",
+        "url": "https://github.com/hook0/hook0/blob/master/LICENSE.txt",
+        "consulted": "2026-12-24"
+      },
+      {
+        "label": "Elastic License 2.0 text",
+        "url": "https://www.elastic.co/licensing/elastic-license",
+        "consulted": "2026-12-24"
+      },
+      {
+        "label": "adnanh/webhook source and license on GitHub",
+        "url": "https://github.com/adnanh/webhook",
+        "consulted": "2026-12-24"
+      },
+      {
+        "label": "webhookd source and license on GitHub",
+        "url": "https://github.com/ncarlier/webhookd",
+        "consulted": "2026-12-24"
+      },
+      {
+        "label": "webhook.site source and self-hosting notes on GitHub",
+        "url": "https://github.com/webhooksite/webhook.site",
+        "consulted": "2026-12-24"
+      },
+      {
+        "label": "smee.io source and README on GitHub",
+        "url": "https://github.com/probot/smee.io",
+        "consulted": "2026-12-24"
+      },
+      {
+        "label": "Standard Webhooks specification and libraries",
+        "url": "https://www.standardwebhooks.com/",
+        "consulted": "2026-12-24"
       }
     ],
-    "updated": "2026-12-05"
+    "updated": "2026-12-24"
   },
   "related": {
     "h2": "Related",
@@ -323,7 +471,8 @@ module.exports = {
       { "label": "Hook0 vs Hookdeck", "href": "./hook0-vs-hookdeck" },
       { "label": "Hook0 vs Convoy", "href": "./hook0-vs-convoy" },
       { "label": "Build vs Buy Webhooks", "href": "./build-vs-buy-webhooks" },
-      { "label": "Hook0 Alternatives", "href": "./hook0-alternatives" }
+      { "label": "Hook0 Alternatives", "href": "./hook0-alternatives" },
+      { "label": "Hook0 Cloud Pricing", "href": "./pricing" }
     ]
   }
 };

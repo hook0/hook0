@@ -58,8 +58,9 @@ module.exports = {
   // German proofread is still owed before this page carries a paid DE campaign
   // (the DE gate in website/CLAUDE.local.md).
   'webhooks-for-ai-agents': { fr: 'serveur-mcp-webhook', de: 'mcp-server-fuer-webhooks' },
-  // EN + FR only (DE gate: no second DE cluster until paid DE proves demand).
-  'webhook-cost-comparison': { fr: 'comparatif-cout-webhook' },
+  // DE added once the DE comparison pages (hook0-vs-*) linked here with an
+  // "(auf Englisch)" label: the DE readers they send now land on a DE page.
+  'webhook-cost-comparison': { fr: 'comparatif-cout-webhook', de: 'webhook-kostenvergleich' },
   'eu-webhook-infrastructure': { fr: 'infrastructure-webhook-europeenne', de: 'eu-webhook-infrastruktur' },
   // Digital-sovereignty angle: jurisdiction/control/CLOUD-Act, distinct intent
   // from the residency-focused eu-webhook-infrastructure page it cross-links.

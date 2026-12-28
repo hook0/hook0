@@ -76,19 +76,20 @@ var getPath = (locals.i18nHelpers && locals.i18nHelpers.getPath) ? locals.i18nHe
 
         <div class="animate-on-scroll overflow-x-auto">
             <table class="w-full text-left border-collapse">
+                <% if (t.costTable.caption) { %><caption class="sr-only"><%= t.costTable.caption %></caption><% } %>
                 <thead>
                     <tr class="border-b border-white/10">
-                        <th class="py-4 px-6 text-sm font-semibold text-gray-400 uppercase tracking-wider"><%= t.costTable.headers.provider %></th>
+                        <th scope="col" class="py-4 px-6 text-sm font-semibold text-gray-400 uppercase tracking-wider"><%= t.costTable.headers.provider %></th>
                         <% t.costTable.headers.volumes.forEach(function (v) { %>
-                        <th class="py-4 px-6 text-sm font-semibold text-gray-400 uppercase tracking-wider whitespace-nowrap"><%= v %></th>
+                        <th scope="col" class="py-4 px-6 text-sm font-semibold text-gray-400 uppercase tracking-wider whitespace-nowrap"><%= v %></th>
                         <% }); %>
-                        <th class="py-4 px-6 text-sm font-semibold text-gray-400 uppercase tracking-wider"><%= t.costTable.headers.eu %></th>
+                        <th scope="col" class="py-4 px-6 text-sm font-semibold text-gray-400 uppercase tracking-wider"><%= t.costTable.headers.eu %></th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-white/5">
                     <% t.costTable.rows.forEach(function (r) { %>
                     <tr class="hover:bg-white/5 transition-colors">
-                        <td class="py-4 px-6 font-medium <%= r.highlight ? 'text-green-400' : 'text-gray-300' %>"><%= r.provider %></td>
+                        <th scope="row" class="py-4 px-6 font-medium <%= r.highlight ? 'text-green-400' : 'text-gray-300' %>"><%= r.provider %></th>
                         <% r.cells.forEach(function (c) { %>
                         <td class="py-4 px-6 whitespace-nowrap <%= r.highlight ? 'text-green-400 font-medium' : 'text-gray-400' %>"><%= c %></td>
                         <% }); %>
@@ -107,6 +108,69 @@ var getPath = (locals.i18nHelpers && locals.i18nHelpers.getPath) ? locals.i18nHe
         <p class="mt-6 text-center text-sm text-gray-500 animate-on-scroll"><%= t.costTable.pricesChecked %></p>
     </div>
 </section>
+
+<%#
+  Hidden costs and free tiers: the lines that move a webhook bill beyond the
+  per-event price (retention, seats, behaviour past the quota, throughput,
+  payload or egress fees), then a one-line free-tier answer per service.
+  Both render as served HTML text so answer engines can quote a row as-is.
+  Rendered only when the locale supplies the block.
+%>
+<% if (t.hiddenCosts) { %>
+<section id="hidden-costs" class="section relative overflow-hidden">
+    <div class="absolute inset-0 grid-pattern opacity-20"></div>
+    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-12 animate-on-scroll">
+            <h2 class="mt-4 text-display font-bold text-white"><%= t.hiddenCosts.h2 %></h2>
+            <p class="mt-4 text-body text-gray-400 max-w-2xl mx-auto"><%= t.hiddenCosts.subtitle %></p>
+        </div>
+
+        <div class="animate-on-scroll overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <caption class="sr-only"><%= t.hiddenCosts.caption %></caption>
+                <thead>
+                    <tr class="border-b border-white/10">
+                        <% ['provider', 'retention', 'seats', 'overLimit', 'throughput', 'extras'].forEach(function (k) { %>
+                        <th scope="col" class="py-4 px-4 text-sm font-semibold text-gray-400 uppercase tracking-wider"><%= t.hiddenCosts.headers[k] %></th>
+                        <% }); %>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5">
+                    <% t.hiddenCosts.rows.forEach(function (r) { %>
+                    <tr class="hover:bg-white/5 transition-colors align-top">
+                        <th scope="row" class="py-4 px-4 font-medium <%= r.highlight ? 'text-green-400' : 'text-gray-300' %>"><%= r.provider %></th>
+                        <% r.cells.forEach(function (c) { %>
+                        <td class="py-4 px-4 text-sm <%= r.highlight ? 'text-green-400' : 'text-gray-400' %>"><%= c %></td>
+                        <% }); %>
+                    </tr>
+                    <% }); %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+<% } %>
+
+<% if (t.freeTiers) { %>
+<section id="free-tiers" class="section relative overflow-hidden">
+    <div class="absolute inset-0 grid-pattern opacity-20"></div>
+    <div class="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-12 animate-on-scroll">
+            <h2 class="mt-4 text-display font-bold text-white"><%= t.freeTiers.h2 %></h2>
+            <p class="mt-4 text-body text-gray-400 max-w-2xl mx-auto"><%= t.freeTiers.intro %></p>
+        </div>
+
+        <dl class="animate-on-scroll card card--glow p-8 space-y-5">
+            <% t.freeTiers.items.forEach(function (f) { %>
+            <div>
+                <dt class="font-semibold text-white"><%= f.name %></dt>
+                <dd class="mt-1 text-gray-400"><%= f.answer %></dd>
+            </div>
+            <% }); %>
+        </dl>
+    </div>
+</section>
+<% } %>
 
 <!-- Methodology -->
 <section class="section relative overflow-hidden">

@@ -93,7 +93,7 @@ module.exports = {
       { product: 'Hook0', plan: 'Selbst gehostet', price: 'Kostenlos (SSPL-1.0)', volume: 'Deine Infrastruktur', retention: 'Nach Wahl', hook0: true },
     ],
     note: 'Preise wie am 14. Dezember 2026 auf der Website des jeweiligen Anbieters veröffentlicht. Die Enterprise-Tarife von Hookdeck und Hook0 gibt es auf Anfrage. Gesamtkosten für 100.000 bis 10 Millionen Events pro Monat findest du im',
-    link: { enSlug: 'webhook-cost-comparison', label: 'Webhook-Kostenvergleich (auf Englisch)' },
+    link: { enSlug: 'webhook-cost-comparison', label: 'Webhook-Kostenvergleich' },
   },
   fit: {
     h2: 'Wo Hookdeck besser passt',
@@ -167,7 +167,7 @@ module.exports = {
       { enSlug: 'hook0-vs-convoy', label: 'Hook0 vs Convoy' },
       { enSlug: 'hookdeck-alternatives', label: 'Hookdeck-Alternativen' },
       { enSlug: 'build-vs-buy-webhooks', label: 'Selbst bauen vs kaufen bei Webhooks' },
-      { enSlug: 'webhook-cost-comparison', label: 'Webhook-Kostenvergleich (auf Englisch)' },
+      { enSlug: 'webhook-cost-comparison', label: 'Webhook-Kostenvergleich' },
       { enSlug: 'eu-webhook-infrastructure', label: 'EU-Webhook-Infrastruktur (auf Englisch)' },
       { enSlug: 'sovereign-webhooks', label: 'Souveräne Webhooks' },
     ],
