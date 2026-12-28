@@ -61,6 +61,9 @@ api.check:
         # against still name the operations the API serves, so a change to
         # those types alone has to run it too.
         - frontend/src/types.ts
+        # The suite also holds the check the dashboard adds to service tokens to the
+        # names of the actions it is meant to refuse.
+        - frontend/src/utils/sensitive-actions.json
         # The suite also holds every `json` example in the documentation to the
         # schema it depicts, so a docs-only edit that drifts an example from the
         # API has to run it too — otherwise the drift ships on a green pipeline

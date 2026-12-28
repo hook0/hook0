@@ -358,7 +358,7 @@ All API errors follow this structure (RFC 7807):
   "type": "https://documentation.hook0.com/reference/error-codes#forbidden",
   "id": "Forbidden",
   "title": "Insufficient rights",
-  "detail": "You don't have the right to access or edit this resource.",
+  "detail": "You don't have the right to access or edit this resource. If you use a restricted service token, its restrictions may not allow this action.",
   "status": 403
 }
 ```

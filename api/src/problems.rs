@@ -819,7 +819,7 @@ impl From<Hook0Problem> for ProblemDetails {
             Hook0Problem::Forbidden => ProblemDetails {
                 id: Hook0Problem::Forbidden,
                 title: "Insufficient rights",
-                detail: "You don't have the right to access or edit this resource.".into(),
+                detail: "You don't have the right to access or edit this resource. If you use a restricted service token, its restrictions may not allow this action.".into(),
                 validation: None,
                 status: StatusCode::FORBIDDEN,
             },

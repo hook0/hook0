@@ -15,7 +15,8 @@ This guide covers creating and managing Hook0 service tokens for API access, inc
 2. Select your **Organization**
 3. Click **Service Tokens** in the sidebar
 4. Click **Create Service Token**
-5. Name your token and copy it
+5. Name your token
+6. Open it from the list and copy it
 
 For production environments, see [Token Attenuation](#token-attenuation) below.
 
@@ -41,9 +42,12 @@ A [service token](/concepts/service-tokens) authenticates API requests to Hook0 
 1. Click **Create Service Token**
 2. Enter a descriptive name (e.g., "Production API", "Claude MCP", "CI Pipeline")
 3. Click **Create**
+4. Click the token's name in the list to open it, then copy it
 
-:::warning Save your token
-The full token is only shown once. Copy it immediately and store it securely. If you lose it, you'll need to create a new one.
+The token shown there cannot do [sensitive actions](#sensitive-actions), such as managing service tokens or application secrets. Uncheck **Block sensitive actions** if you need a token that can.
+
+:::warning Keep your token secret
+Anyone who has the token can use it. Store it securely.
 :::
 
 ### Step 3: Configure your environment
@@ -107,16 +111,40 @@ These rules are embedded in the token itself and verified by Hook0's API on ever
 ### How to attenuate your token
 
 1. Go to **Service Tokens** in the Hook0 dashboard
-2. Click **Show** on your token
+2. Click your token's name to open it
 3. Under **Attenuate your token**, select:
    - **Specific application** — Limit access to one app
    - **Expiration date** — Set an automatic expiry
+   - **Block sensitive actions** — Checked by default, see [below](#sensitive-actions)
 4. Click **Generate** to create the attenuated token
 5. Use the new token in place of the original
 
 :::warning Important
-If you revoke the **root token**, all tokens derived from it are automatically invalidated. This gives you a single kill switch for all related tokens.
+If you revoke the **root token**, all tokens derived from it are automatically invalidated. This gives you a single kill switch for all related tokens, but not for the credentials they created or read: see [Sensitive actions](#sensitive-actions).
 :::
+
+### Sensitive actions
+
+Some actions let a token go further than its own restrictions, or cannot be undone:
+
+- Managing service tokens: `service_token:*`
+- Managing application secrets: `application_secret:*`
+- Managing members: `organization:invite`, `organization:revoke`, `organization:edit_role`
+- Deleting an application or the organization: `application:delete`, `organization:delete`
+
+The dashboard blocks them by default, both in the token it shows and in the ones you attenuate. To get a token that can do them, uncheck **Block sensitive actions**.
+
+:::warning Expiry and revocation do not reach other credentials
+A token that can do sensitive actions can read and create credentials that do not carry its restrictions. Those keep working after the token expires, and after its root token is revoked. You have to revoke them separately.
+:::
+
+Hook0 does not add this restriction to tokens you attenuate yourself, with the Biscuit CLI or a library. Add this check to the block you append:
+
+```
+check if action($a), !$a.starts_with("service_token:"), !$a.starts_with("application_secret:"), !["organization:invite", "organization:revoke", "organization:edit_role", "organization:delete", "application:delete"].contains($a);
+```
+
+Blocking sensitive actions does not undo what a token did while it was valid. A subscription it created keeps receiving events until you delete it, and a subscription signing secret it read stays valid. To prevent both, use a [read-only token](#create-a-read-only-service-token).
 
 ### Attenuation use cases
 
@@ -138,7 +166,7 @@ A read-only token can only list and retrieve resources -- it cannot create, edit
 
 1. Go to **Organization** → **Service Tokens**
 2. Create a new root service token (or use an existing one)
-3. Click **Show** on the token, then scroll to **Attenuate your token**
+3. Click the token's name to open it, then scroll to **Attenuate your token**
 4. Switch to **Advanced** configuration mode
 5. *(Optional)* Restrict to a specific application
 6. *(Optional)* Set an expiration date
@@ -162,7 +190,7 @@ This works because Hook0 service tokens are [Biscuit tokens](https://www.biscuit
 - **Attenuated tokens are not stored by Hook0.** Only root tokens are persisted. If you lose the attenuated token, generate a new one from the root.
 - **Revoking the root token revokes all attenuated tokens** derived from it. There is no way to revoke a single attenuated token independently.
 - **Create one root token per use case.** This way you can revoke the "monitoring" root without affecting the "CI pipeline" root.
-- **The claim deliberately excludes `service_token:*` and `application_secret:*` actions** to prevent a read-only token from managing authentication credentials.
+- **The claim deliberately excludes every [sensitive action](#sensitive-actions)**, so a read-only token cannot manage authentication credentials.
 - **You can customize the actions list.** Remove actions you don't need, or add write actions if you want a "read + ingest only" token, for example.
 
 ### Full list of action names
@@ -207,7 +235,8 @@ When using tokens with AI assistants or external services:
 
 1. Create an attenuated token limited to specific applications
 2. Set an expiration date
-3. Store the token securely in the tool's configuration
+3. Keep **Block sensitive actions** checked
+4. Store the token securely in the tool's configuration
 
 ### 3. Use descriptive names
 
@@ -240,6 +269,12 @@ To revoke a service token:
 Once revoked, the token and all its attenuated derivatives stop working immediately. Update your applications before revoking.
 :::
 
+If one of these tokens could do [sensitive actions](#sensitive-actions), also check your service tokens, application secrets and members. Whoever held it may have read or created other credentials.
+
+If an exposed token could create or edit subscriptions, check them too, even if it blocked sensitive actions. Delete or correct any subscription that was created or changed without your knowledge, and treat the signing secret of every subscription the token could access as exposed. A signing secret cannot be changed in place: create a replacement subscription, switch your receiver to [its new secret](/tutorials/webhook-authentication#secret-rotation-support), then delete the old subscription and stop accepting the old secret.
+
+If an exposed token could list or retrieve subscriptions, inspect their targets too, even if it could not create or edit them. Treat any credential in a target's URL or header values as exposed: issue a new one on the receiving side, update the subscription with it, then revoke the old one.
+
 ---
 
 ## Troubleshooting
@@ -266,11 +301,13 @@ Once revoked, the token and all its attenuated derivatives stop working immediat
 
 - Attenuated token doesn't have access to the requested resource
 - Token was attenuated to a different application
+- Token blocks [sensitive actions](#sensitive-actions), and the request is one of them
 
 **Solutions:**
 
 1. Check which application the token is attenuated to
 2. Create a new attenuated token with correct scope
+3. If the token has to do sensitive actions, get one with **Block sensitive actions** unchecked
 
 ### Token not appearing in dashboard
 

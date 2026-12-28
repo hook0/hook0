@@ -233,7 +233,7 @@ biscuit inspect token "$HOOK0_TOKEN" --public-key "PUBLIC_KEY"
 
 **Solutions**:
 
-1. Generate new token via dashboard or API:
+1. Generate new token via dashboard or API. Through the API, the token making the request must be valid and allowed to do [sensitive actions](manage-service-tokens.md#sensitive-actions):
 ```bash
 curl -X POST "$HOOK0_API/service_token" \
   -H "Authorization: Bearer $HOOK0_TOKEN" \
@@ -298,7 +298,7 @@ curl "$HOOK0_API/organizations/{ORG_ID}" \
 
 **Solutions**:
 
-1. Create token with correct permissions:
+1. Create token with correct permissions. The token making the request must be allowed to do [sensitive actions](manage-service-tokens.md#sensitive-actions):
 ```bash
 # Request editor role token
 curl -X POST "$HOOK0_API/service_token" \

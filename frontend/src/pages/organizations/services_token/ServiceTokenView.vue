@@ -9,10 +9,13 @@ import { useApplicationList } from '@/pages/organizations/applications/useApplic
 import { useInstanceConfig } from '@/composables/useInstanceConfig';
 import { useClipboardCopy } from '@/composables/useClipboardCopy';
 import { routes } from '@/routes';
+import { attenuateBiscuit } from '@/utils/biscuit_auth';
+import { trySyncCall } from '@/utils/result';
 import { useRouteIds } from '@/composables/useRouteIds';
 
 import ServiceTokenAiConfig from './ServiceTokenAiConfig.vue';
 import ServiceTokenAttenuationForm from './ServiceTokenAttenuationForm.vue';
+import SensitiveActionsCheckbox from './SensitiveActionsCheckbox.vue';
 import Hook0Card from '@/components/Hook0Card.vue';
 import Hook0CardContent from '@/components/Hook0CardContent.vue';
 import Hook0Button from '@/components/Hook0Button.vue';
@@ -41,7 +44,25 @@ const {
   refetch: refetchApps,
 } = useApplicationList(organizationId);
 
-const { data: instanceConfig } = useInstanceConfig();
+const { data: instanceConfig, isLoading: configLoading } = useInstanceConfig();
+
+const blockSensitiveActions = ref(true);
+
+// The token to hand out. The original one is only shown when asked for, so when the protected one
+// cannot be derived there is nothing to show, rather than the original in its place.
+const displayedToken = computed<string | null>(() => {
+  const originalToken = serviceToken.value?.biscuit;
+  if (!originalToken) return null;
+  if (!blockSensitiveActions.value) return originalToken;
+
+  const publicKey = instanceConfig.value?.biscuit_public_key;
+  if (!publicKey) return null;
+
+  const result = trySyncCall(() =>
+    attenuateBiscuit(originalToken, { blockSensitiveActions: true }, publicKey).toBase64()
+  );
+  return result.ok ? result.value : null;
+});
 
 const applicationOptions = computed(() => [
   { label: '', value: '' },
@@ -51,8 +72,8 @@ const applicationOptions = computed(() => [
 const aiTab = ref('claude');
 
 function copyToken() {
-  if (!serviceToken.value) return;
-  clipboardCopy(serviceToken.value.biscuit);
+  if (!displayedToken.value) return;
+  clipboardCopy(displayedToken.value, t('serviceTokens.tokenCopied'));
 }
 
 function cancel() {
@@ -94,25 +115,45 @@ function cancel() {
             <Hook0Stack direction="column" gap="md" class="token-section">
               <Hook0Alert type="warning">
                 <template #description>
-                  {{ t('serviceTokens.tokenWarningFull') }}
+                  {{
+                    blockSensitiveActions
+                      ? t('serviceTokens.tokenWarning')
+                      : t('serviceTokens.tokenWarningFull')
+                  }}
                 </template>
               </Hook0Alert>
 
-              <div class="token-box">
+              <SensitiveActionsCheckbox
+                v-model="blockSensitiveActions"
+                data-test="service-token-block-sensitive-actions"
+              />
+
+              <div v-if="displayedToken" class="token-box">
                 <Lock :size="16" class="token-box__icon" aria-hidden="true" />
                 <span class="token-box__value" data-test="service-token-value">{{
-                  serviceToken.biscuit
+                  displayedToken
                 }}</span>
                 <Hook0Button variant="primary" size="sm" type="button" @click="copyToken">
                   {{ t('common.copy') }}
                 </Hook0Button>
               </div>
+              <Hook0Skeleton v-else-if="configLoading" size="block" />
+              <Hook0Alert v-else type="alert" data-test="service-token-protection-error">
+                <template #description>
+                  {{ t('serviceTokens.protectionError') }}
+                </template>
+              </Hook0Alert>
             </Hook0Stack>
           </Hook0CardContent>
         </Hook0Card>
 
         <!-- AI Assistants Integration -->
-        <ServiceTokenAiConfig v-model="aiTab" :token="serviceToken.biscuit" />
+        <ServiceTokenAiConfig
+          v-if="displayedToken"
+          v-model="aiTab"
+          :token="displayedToken"
+          data-test="service-token-ai-config"
+        />
 
         <!-- Token Attenuation & Permissions -->
         <ServiceTokenAttenuationForm

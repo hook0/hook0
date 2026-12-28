@@ -2,20 +2,18 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { addDays, addYears, isBefore } from 'date-fns';
+import { addDays, addYears } from 'date-fns';
 import { Biscuit } from '@biscuit-auth/biscuit-wasm';
 import { ShieldCheck, Zap } from 'lucide-vue-next';
 
-import {
-  attenuateBiscuit,
-  attenuateBiscuitWithDatalog,
-  parseBiscuitFromBase64,
-  getBiscuitBlocks,
-} from '@/utils/biscuit_auth';
+import { attenuateBiscuit, parseBiscuitFromBase64, getBiscuitBlocks } from '@/utils/biscuit_auth';
 import type { BiscuitBlockInfo } from '@/utils/biscuit_auth';
+import { hasRestriction, isUsableExpiry } from '@/utils/tokenRestriction';
+import type { TokenRestriction } from '@/utils/tokenRestriction';
 import { trySyncCall } from '@/utils/result';
 import { useTracking } from '@/composables/useTracking';
 
+import SensitiveActionsCheckbox from './SensitiveActionsCheckbox.vue';
 import TokenPreviewTabs from './TokenPreviewTabs.vue';
 import Hook0Card from '@/components/Hook0Card.vue';
 import Hook0CardHeader from '@/components/Hook0CardHeader.vue';
@@ -58,6 +56,7 @@ const attenuationMode = ref<AttenuationMode>('simple');
 
 // Form state (shared)
 const selectedApplicationId = ref<string | null>(null);
+const blockSensitiveActions = ref(true);
 const attenuatedBiscuit = ref<Biscuit | null>(null);
 
 // Simple mode state
@@ -81,7 +80,6 @@ const customDatalogClaims = ref('');
 
 // Token preview
 const tokenPreviewBlocks = ref<Array<BiscuitBlockInfo>>([]);
-const tokenPreviewRaw = ref('');
 
 const tokenPreviewTabBlocks = computed(() =>
   tokenPreviewBlocks.value.map((b) => ({
@@ -110,18 +108,13 @@ function computeExpiryDate(): Date | null {
 }
 
 watch(attenuatedBiscuit, (biscuit) => {
-  if (biscuit) {
-    tokenPreviewBlocks.value = getBiscuitBlocks(biscuit);
-    tokenPreviewRaw.value = biscuit.toBase64();
-  } else {
-    tokenPreviewBlocks.value = [];
-    tokenPreviewRaw.value = '';
-  }
+  tokenPreviewBlocks.value = biscuit ? getBiscuitBlocks(biscuit) : [];
 });
 
 watch(attenuationMode, () => {
   attenuatedBiscuit.value = null;
   selectedApplicationId.value = null;
+  blockSensitiveActions.value = true;
   selectedExpiryPreset.value = '30d';
   customExpiryDate.value = null;
   isDateExpirationAttenuation.value = false;
@@ -129,7 +122,37 @@ watch(attenuationMode, () => {
   customDatalogClaims.value = '';
 });
 
-function validateAndSubmit(attenuateFn: () => Biscuit, trackLabel: string): void {
+// A generated token must not stay on screen next to settings it was not generated with.
+watch(
+  [
+    selectedApplicationId,
+    blockSensitiveActions,
+    selectedExpiryPreset,
+    customExpiryDate,
+    isDateExpirationAttenuation,
+    dateAttenuation,
+    customDatalogClaims,
+  ],
+  () => {
+    attenuatedBiscuit.value = null;
+  }
+);
+
+function showInvalidForm(description: string): void {
+  toast.error(t('common.error'), { description, duration: 5000 });
+}
+
+function submitRestriction(restriction: TokenRestriction): void {
+  if (restriction.expiredAt && !isUsableExpiry(restriction.expiredAt)) {
+    showInvalidForm(t('serviceTokens.invalidExpirationDate'));
+    return;
+  }
+
+  if (!hasRestriction(restriction)) {
+    showInvalidForm(t('serviceTokens.invalidForm'));
+    return;
+  }
+
   const pubKey = props.publicKey;
   if (!pubKey) {
     toast.error(t('common.somethingWentWrong'), {
@@ -139,7 +162,7 @@ function validateAndSubmit(attenuateFn: () => Biscuit, trackLabel: string): void
     return;
   }
 
-  const result = trySyncCall(attenuateFn);
+  const result = trySyncCall(() => attenuateBiscuit(props.biscuitToken, restriction, pubKey));
 
   if (!result.ok) {
     toast.error(t('common.somethingWentWrong'), {
@@ -150,72 +173,42 @@ function validateAndSubmit(attenuateFn: () => Biscuit, trackLabel: string): void
   }
 
   attenuatedBiscuit.value = result.value;
-  trackEvent('service-token', 'attenuate', trackLabel);
+  trackEvent('service-token', 'attenuate', attenuationMode.value);
   toast.success(t('common.success'), {
     description: t('serviceTokens.tokenGenerated'),
     duration: 5000,
   });
 }
 
-function isExpiryDateValid(date: Date | null): boolean {
-  if (date && isBefore(date, new Date())) {
-    toast.error(t('common.error'), {
-      description: t('serviceTokens.invalidExpirationDate'),
-      duration: 5000,
-    });
-    return false;
-  }
-  return true;
-}
-
 function submitSimple() {
-  const token = props.biscuitToken;
-  const expiryDate = computeExpiryDate();
-
-  if (!selectedApplicationId.value && !expiryDate) {
-    toast.error(t('common.error'), {
-      description: t('serviceTokens.invalidForm'),
-      duration: 5000,
-    });
+  const expiredAt = computeExpiryDate();
+  if (selectedExpiryPreset.value === 'custom' && !expiredAt) {
+    showInvalidForm(t('serviceTokens.missingExpirationDate'));
     return;
   }
 
-  if (!isExpiryDateValid(expiryDate)) return;
-
-  validateAndSubmit(
-    () => attenuateBiscuit(token, selectedApplicationId.value, expiryDate, props.publicKey!),
-    'simple'
-  );
+  submitRestriction({
+    applicationId: selectedApplicationId.value,
+    expiredAt,
+    blockSensitiveActions: blockSensitiveActions.value,
+  });
 }
 
 function submitAdvanced() {
-  const token = props.biscuitToken;
-  const expiry =
-    isDateExpirationAttenuation.value && dateAttenuation.value
-      ? new Date(dateAttenuation.value)
-      : null;
-
-  if (!selectedApplicationId.value && !expiry && customDatalogClaims.value.trim().length === 0) {
-    toast.error(t('common.error'), {
-      description: t('serviceTokens.invalidForm'),
-      duration: 5000,
-    });
+  if (isDateExpirationAttenuation.value && !dateAttenuation.value) {
+    showInvalidForm(t('serviceTokens.missingExpirationDate'));
     return;
   }
 
-  if (!isExpiryDateValid(expiry)) return;
-
-  validateAndSubmit(
-    () =>
-      attenuateBiscuitWithDatalog(
-        token,
-        selectedApplicationId.value,
-        expiry,
-        customDatalogClaims.value,
-        props.publicKey!
-      ),
-    'advanced'
-  );
+  submitRestriction({
+    applicationId: selectedApplicationId.value,
+    expiredAt:
+      isDateExpirationAttenuation.value && dateAttenuation.value
+        ? new Date(dateAttenuation.value)
+        : null,
+    customDatalog: customDatalogClaims.value,
+    blockSensitiveActions: blockSensitiveActions.value,
+  });
 }
 
 function submit() {
@@ -226,6 +219,10 @@ function submit() {
   }
 }
 
+/**
+ * Shows what the original token holds. Only its decoded blocks: the token itself would be
+ * unrestricted whatever the form says.
+ */
 function previewToken() {
   const pubKey = props.publicKey;
   if (!pubKey) return;
@@ -234,7 +231,6 @@ function previewToken() {
   if (!result.ok) return;
 
   tokenPreviewBlocks.value = getBiscuitBlocks(result.value);
-  tokenPreviewRaw.value = props.biscuitToken;
 }
 </script>
 
@@ -348,6 +344,15 @@ function previewToken() {
               <Hook0Input v-model="customExpiryDate" type="datetime-local"></Hook0Input>
             </template>
           </Hook0CardContentLine>
+          <Hook0CardContentLine>
+            <template #label>{{ t('serviceTokens.sensitiveActions') }}</template>
+            <template #content>
+              <SensitiveActionsCheckbox
+                v-model="blockSensitiveActions"
+                data-test="attenuation-block-sensitive-actions"
+              />
+            </template>
+          </Hook0CardContentLine>
         </Hook0CardContent>
         <Hook0CardFooter>
           <Hook0Button
@@ -358,7 +363,7 @@ function previewToken() {
           >
             {{ t('common.cancel') }}
           </Hook0Button>
-          <Hook0Button variant="primary" submit>
+          <Hook0Button variant="primary" submit data-test="attenuation-generate-button">
             {{ t('serviceTokens.generateAttenuated') }}
           </Hook0Button>
         </Hook0CardFooter>
@@ -404,6 +409,15 @@ function previewToken() {
               <Hook0Input v-model="dateAttenuation" type="datetime-local"></Hook0Input>
             </template>
           </Hook0CardContentLine>
+          <Hook0CardContentLine>
+            <template #label>{{ t('serviceTokens.sensitiveActions') }}</template>
+            <template #content>
+              <SensitiveActionsCheckbox
+                v-model="blockSensitiveActions"
+                data-test="attenuation-block-sensitive-actions"
+              />
+            </template>
+          </Hook0CardContentLine>
           <Hook0CardContentLine type="full-width">
             <template #label>
               <Hook0Stack direction="column" gap="xs">
@@ -433,10 +447,15 @@ function previewToken() {
           >
             {{ t('common.cancel') }}
           </Hook0Button>
-          <Hook0Button variant="ghost" type="button" @click="previewToken">
+          <Hook0Button
+            v-if="!attenuatedBiscuit"
+            variant="ghost"
+            type="button"
+            @click="previewToken"
+          >
             {{ t('serviceTokens.tokenPreview') }}
           </Hook0Button>
-          <Hook0Button variant="primary" submit>
+          <Hook0Button variant="primary" submit data-test="attenuation-generate-button">
             {{ t('serviceTokens.generateAttenuated') }}
           </Hook0Button>
         </Hook0CardFooter>
@@ -449,7 +468,7 @@ function previewToken() {
             {{ t('serviceTokens.tokenPreview') }}
           </template>
           <template #content>
-            <TokenPreviewTabs :blocks="tokenPreviewTabBlocks" :raw="tokenPreviewRaw" />
+            <TokenPreviewTabs :blocks="tokenPreviewTabBlocks" />
           </template>
         </Hook0CardContentLine>
       </Hook0CardContent>
@@ -467,12 +486,15 @@ function previewToken() {
             </Hook0Alert>
 
             <template v-if="attenuationMode === 'advanced'">
-              <TokenPreviewTabs :blocks="tokenPreviewTabBlocks" :raw="tokenPreviewRaw" />
+              <TokenPreviewTabs
+                :blocks="tokenPreviewTabBlocks"
+                :raw="attenuatedBiscuit.toBase64()"
+              />
             </template>
 
-            <template v-else>
+            <div v-else data-test="attenuated-token">
               <Hook0Code :code="attenuatedBiscuit.toBase64()"></Hook0Code>
-            </template>
+            </div>
           </Hook0Stack>
         </template>
       </Hook0CardContentLine>

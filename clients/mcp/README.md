@@ -50,9 +50,11 @@ Create a **Service Token** from the Hook0 dashboard:
 3. Click **Service Tokens** in the left sidebar
 4. Click **Create Service Token**
 5. Give it a name (e.g., "Claude MCP")
-6. Copy the generated token - this is your `HOOK0_API_TOKEN`
+6. Open it from the list and copy the token - this is your `HOOK0_API_TOKEN`
 
 > **Note**: Service tokens are organization-scoped. The MCP server will only have access to applications within the organization associated with the token.
+>
+> By default, the token you copy from the dashboard cannot do [sensitive actions](https://documentation.hook0.com/how-to-guides/manage-service-tokens#sensitive-actions). Among the tools of this server, this only concerns `applications.delete`, which answers with an error.
 
 ### 3. Add to Claude Desktop
 

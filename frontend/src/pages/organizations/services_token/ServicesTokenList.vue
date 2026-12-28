@@ -43,7 +43,6 @@ import Hook0Badge from '@/components/Hook0Badge.vue';
 import Hook0Alert from '@/components/Hook0Alert.vue';
 import Hook0Dialog from '@/components/Hook0Dialog.vue';
 import Hook0Input from '@/components/Hook0Input.vue';
-import Hook0CopyField from '@/components/Hook0CopyField.vue';
 import Hook0DocButtons from '@/components/Hook0DocButtons.vue';
 import QuickReferenceCard from '@/components/QuickReferenceCard.vue';
 
@@ -189,17 +188,6 @@ const columns: ColumnDef<ServiceToken, unknown>[] = [
         dataTest: 'token-name-link',
       });
     },
-  },
-  {
-    accessorKey: 'biscuit',
-    header: t('serviceTokens.tokenLabel'),
-    enableSorting: false,
-    cell: (info) =>
-      h(Hook0CopyField, {
-        value: String(info.getValue()),
-        maskable: true,
-        copyMessage: t('serviceTokens.tokenCopied'),
-      }),
   },
   {
     accessorKey: 'created_at',

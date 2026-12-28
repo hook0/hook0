@@ -1,0 +1,3 @@
+{
+  "check": "check if action($a), !$a.starts_with(\"service_token:\"), !$a.starts_with(\"application_secret:\"), ![\"organization:invite\", \"organization:revoke\", \"organization:edit_role\", \"organization:delete\", \"application:delete\"].contains($a);"
+}
