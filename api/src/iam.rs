@@ -642,6 +642,8 @@ pub fn create_master_access_token(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(strum::EnumDiscriminants))]
+#[cfg_attr(test, strum_discriminants(name(ActionKind), derive(EnumIter)))]
 pub enum Action<'a> {
     #[cfg(test)]
     TestSimple,
@@ -1655,6 +1657,7 @@ mod tests {
     use biscuit_auth::macros::block;
     use proptest::prelude::*;
     use std::time::{Duration, SystemTime};
+    use strum::IntoEnumIterator;
 
     use super::*;
 
@@ -2034,6 +2037,213 @@ mod tests {
             ))
             .is_err()
         );
+    }
+
+    /// Whether the check of the dashboard is meant to refuse an action.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Sensitivity {
+        Sensitive,
+        Ordinary,
+    }
+
+    /// Classifies every action, along with a sample of it to authorize. There must be no wildcard
+    /// arm: it is what makes a new action fail to compile until someone classifies it here.
+    fn classified_action<'a>(
+        kind: ActionKind,
+        id: &'a Uuid,
+        labels: &'a HashMap<String, String>,
+    ) -> (Sensitivity, Action<'a>) {
+        use Sensitivity::{Ordinary, Sensitive};
+
+        match kind {
+            ActionKind::TestSimple => (Ordinary, Action::TestSimple),
+            ActionKind::TestWithApplication => {
+                (Ordinary, Action::TestWithApplication { application_id: id })
+            }
+            ActionKind::TestNoOrganization => (Ordinary, Action::TestNoOrganization),
+            //
+            ActionKind::AuthLogout => (Ordinary, Action::AuthLogout),
+            ActionKind::AuthChangePassword => (Ordinary, Action::AuthChangePassword),
+            //
+            ActionKind::OrganizationList => (Ordinary, Action::OrganizationList),
+            ActionKind::OrganizationCreate => (Ordinary, Action::OrganizationCreate),
+            ActionKind::OrganizationGet => (Ordinary, Action::OrganizationGet),
+            ActionKind::OrganizationEdit => (Ordinary, Action::OrganizationEdit),
+            ActionKind::OrganizationInvite => (Sensitive, Action::OrganizationInvite),
+            ActionKind::OrganizationRevoke => (Sensitive, Action::OrganizationRevoke),
+            ActionKind::OrganizationEditRole => (Sensitive, Action::OrganizationEditRole),
+            ActionKind::OrganizationDelete => (Sensitive, Action::OrganizationDelete),
+            //
+            ActionKind::ServiceTokenList => (Sensitive, Action::ServiceTokenList),
+            ActionKind::ServiceTokenCreate => (Sensitive, Action::ServiceTokenCreate),
+            ActionKind::ServiceTokenGet => (Sensitive, Action::ServiceTokenGet),
+            ActionKind::ServiceTokenEdit => (
+                Sensitive,
+                Action::ServiceTokenEdit {
+                    service_token_id: id,
+                },
+            ),
+            ActionKind::ServiceTokenDelete => (
+                Sensitive,
+                Action::ServiceTokenDelete {
+                    service_token_id: id,
+                },
+            ),
+            //
+            ActionKind::ApplicationList => (Ordinary, Action::ApplicationList),
+            ActionKind::ApplicationCreate => (Ordinary, Action::ApplicationCreate),
+            ActionKind::ApplicationGet => (Ordinary, Action::ApplicationGet { application_id: id }),
+            ActionKind::ApplicationEdit => {
+                (Ordinary, Action::ApplicationEdit { application_id: id })
+            }
+            ActionKind::ApplicationDelete => {
+                (Sensitive, Action::ApplicationDelete { application_id: id })
+            }
+            //
+            #[cfg(feature = "application-secret-compatibility")]
+            ActionKind::ApplicationSecretList => (
+                Sensitive,
+                Action::ApplicationSecretList { application_id: id },
+            ),
+            #[cfg(feature = "application-secret-compatibility")]
+            ActionKind::ApplicationSecretCreate => (
+                Sensitive,
+                Action::ApplicationSecretCreate { application_id: id },
+            ),
+            #[cfg(feature = "application-secret-compatibility")]
+            ActionKind::ApplicationSecretEdit => (
+                Sensitive,
+                Action::ApplicationSecretEdit { application_id: id },
+            ),
+            #[cfg(feature = "application-secret-compatibility")]
+            ActionKind::ApplicationSecretDelete => (
+                Sensitive,
+                Action::ApplicationSecretDelete { application_id: id },
+            ),
+            //
+            ActionKind::EventTypeList => (Ordinary, Action::EventTypeList { application_id: id }),
+            ActionKind::EventTypeCreate => {
+                (Ordinary, Action::EventTypeCreate { application_id: id })
+            }
+            ActionKind::EventTypeGet => (Ordinary, Action::EventTypeGet { application_id: id }),
+            ActionKind::EventTypeDelete => {
+                (Ordinary, Action::EventTypeDelete { application_id: id })
+            }
+            //
+            ActionKind::SubscriptionList => {
+                (Ordinary, Action::SubscriptionList { application_id: id })
+            }
+            ActionKind::SubscriptionCreate => (
+                Ordinary,
+                Action::SubscriptionCreate {
+                    application_id: id,
+                    labels,
+                },
+            ),
+            ActionKind::SubscriptionGet => (
+                Ordinary,
+                Action::SubscriptionGet {
+                    application_id: id,
+                    subscription_id: id,
+                },
+            ),
+            ActionKind::SubscriptionEdit => (
+                Ordinary,
+                Action::SubscriptionEdit {
+                    application_id: id,
+                    subscription_id: id,
+                },
+            ),
+            ActionKind::SubscriptionDelete => (
+                Ordinary,
+                Action::SubscriptionDelete {
+                    application_id: id,
+                    subscription_id: id,
+                },
+            ),
+            //
+            ActionKind::EventList => (Ordinary, Action::EventList { application_id: id }),
+            ActionKind::EventGet => (Ordinary, Action::EventGet { application_id: id }),
+            ActionKind::EventIngest => (Ordinary, Action::EventIngest { application_id: id }),
+            ActionKind::EventReplay => (Ordinary, Action::EventReplay { application_id: id }),
+            //
+            ActionKind::RequestAttemptList => (
+                Ordinary,
+                Action::RequestAttemptList {
+                    application_id: id,
+                    event_type_names: &[],
+                },
+            ),
+            ActionKind::RequestAttemptGet => {
+                (Ordinary, Action::RequestAttemptGet { application_id: id })
+            }
+            //
+            ActionKind::ResponseGet => (Ordinary, Action::ResponseGet { application_id: id }),
+            //
+            ActionKind::EventsPerDayApplication => (
+                Ordinary,
+                Action::EventsPerDayApplication { application_id: id },
+            ),
+            ActionKind::EventsPerDayOrganization => (Ordinary, Action::EventsPerDayOrganization),
+        }
+    }
+
+    /// The dashboard appends this check to the service tokens it hands out by default. It names
+    /// actions as text, so an action renamed here would silently escape it.
+    #[test_log::test]
+    #[test_log(default_log_filter = "trace")]
+    fn the_check_of_the_dashboard_refuses_sensitive_actions_only() {
+        let shared: serde_json::Value = serde_json::from_str(include_str!(
+            "../../frontend/src/utils/sensitive-actions.json"
+        ))
+        .expect("the file shared with the dashboard is valid JSON");
+        let check = shared["check"]
+            .as_str()
+            .expect("the file shared with the dashboard has a check");
+
+        let private_key = PrivateKey::new();
+        let organization_id = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        let labels = HashMap::new();
+        let RootToken { biscuit, .. } =
+            create_service_access_token(&private_key, Uuid::new_v4(), organization_id).unwrap();
+        let protected_biscuit = biscuit
+            .append(BlockBuilder::new().code(check).unwrap())
+            .unwrap();
+
+        let run = |biscuit: &Biscuit, action: Action| {
+            authorize(
+                biscuit,
+                Some(organization_id),
+                action,
+                MAX_DURATION_TIME,
+                true,
+            )
+        };
+        for kind in ActionKind::iter() {
+            let (sensitivity, action) = classified_action(kind, &id, &labels);
+            let name = action.action_name();
+            assert_eq!(
+                ActionKind::from(action),
+                kind,
+                "{kind:?} is classified with a sample of another action"
+            );
+            assert!(
+                run(&biscuit, action).is_ok(),
+                "{name} is refused to an unrestricted token"
+            );
+
+            let outcome = run(&protected_biscuit, action);
+            match sensitivity {
+                Sensitivity::Sensitive => assert!(
+                    matches!(outcome, Err(biscuit_auth::error::Token::FailedLogic(_))),
+                    "{name} is not refused by the check"
+                ),
+                Sensitivity::Ordinary => {
+                    assert!(outcome.is_ok(), "{name} is refused by the check")
+                }
+            }
+        }
     }
 
     #[test_log::test]

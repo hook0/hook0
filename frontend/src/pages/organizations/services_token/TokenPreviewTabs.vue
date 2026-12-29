@@ -11,10 +11,13 @@ type BlockInfo = {
 
 type Props = {
   blocks: Array<BlockInfo>;
-  raw: string;
+  /** The token itself. Left out, only its decoded blocks are shown. */
+  raw?: string;
 };
 
-defineProps<Props>();
+withDefaults(defineProps<Props>(), {
+  raw: undefined,
+});
 
 const { t } = useI18n();
 
@@ -23,7 +26,12 @@ const activeTab = ref<'decoded' | 'raw'>('decoded');
 
 <template>
   <div class="token-preview">
-    <div class="token-preview__tabs" role="tablist" :aria-label="t('serviceTokens.tokenPreview')">
+    <div
+      v-if="raw"
+      class="token-preview__tabs"
+      role="tablist"
+      :aria-label="t('serviceTokens.tokenPreview')"
+    >
       <button
         type="button"
         role="tab"
@@ -49,7 +57,7 @@ const activeTab = ref<'decoded' | 'raw'>('decoded');
         {{ t('serviceTokens.tokenPreviewRaw') }}
       </button>
     </div>
-    <div v-if="activeTab === 'decoded'" class="token-preview__content">
+    <div v-if="!raw || activeTab === 'decoded'" class="token-preview__content">
       <div v-for="blockInfo in blocks" :key="blockInfo.label" class="token-preview__block">
         <span class="token-preview__block-label">
           {{ blockInfo.label }}

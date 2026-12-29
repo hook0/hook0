@@ -1,20 +1,6 @@
-import {
-  Biscuit,
-  BlockBuilder,
-  block,
-  PublicKey,
-  SignatureAlgorithm,
-} from '@biscuit-auth/biscuit-wasm';
-import { UUID } from '@/http.ts';
-
-function uuidParse(uuid: string): Uint8Array {
-  const hex = uuid.replace(/-/g, '');
-  const bytes = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) {
-    bytes[i] = parseInt(hex.substring(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
+import { Biscuit, BlockBuilder, PublicKey, SignatureAlgorithm } from '@biscuit-auth/biscuit-wasm';
+import { restrictionDatalog } from '@/utils/tokenRestriction';
+import type { TokenRestriction } from '@/utils/tokenRestriction';
 
 // Re-export from instance-config for backward compatibility
 export { getInstanceConfig } from './instance-config';
@@ -45,55 +31,16 @@ export function getBiscuitBlocks(biscuit: Biscuit): Array<BiscuitBlockInfo> {
   return blocks;
 }
 
+/** Derives a token restricted by one more block. The original token is left as it is. */
 export function attenuateBiscuit(
   biscuit_token: string,
-  application_id: UUID | null,
-  expired_at: Date | null,
+  restriction: TokenRestriction,
   biscuitPublicKey: string
 ): Biscuit {
   const biscuit = parseBiscuitFromBase64(biscuit_token, biscuitPublicKey);
-  const application_id_bytes = application_id ? uuidParse(application_id) : null;
-
-  if (application_id_bytes && expired_at) {
-    return biscuit.appendBlock(
-      block`check if application_id(${application_id_bytes}); check if time($t), $t < ${expired_at};`
-    );
-  } else if (application_id_bytes) {
-    return biscuit.appendBlock(block`check if application_id(${application_id_bytes});`);
-  } else if (expired_at) {
-    return biscuit.appendBlock(block`check if time($t), $t < ${expired_at};`);
-  }
-  return biscuit;
-}
-
-export function attenuateBiscuitWithDatalog(
-  biscuit_token: string,
-  application_id: UUID | null,
-  expired_at: Date | null,
-  customDatalog: string,
-  biscuitPublicKey: string
-): Biscuit {
-  const biscuit = parseBiscuitFromBase64(biscuit_token, biscuitPublicKey);
-  const application_id_bytes = application_id ? uuidParse(application_id) : null;
   const builder = new BlockBuilder();
-
-  if (application_id_bytes) {
-    builder.addCode(`check if application_id(hex:${bytesToHex(application_id_bytes)});`);
+  for (const statement of restrictionDatalog(restriction)) {
+    builder.addCode(statement);
   }
-
-  if (expired_at) {
-    builder.addCode(`check if time($t), $t < ${expired_at.toISOString()};`);
-  }
-
-  if (customDatalog.trim().length > 0) {
-    builder.addCode(customDatalog.trim());
-  }
-
   return biscuit.appendBlock(builder);
-}
-
-function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
 }

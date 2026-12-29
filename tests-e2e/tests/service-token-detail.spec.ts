@@ -201,4 +201,94 @@ test.describe("Service Token Detail", () => {
     // Verify the tokens list card is visible again
     await expect(page.locator('[data-test="service-tokens-card"]')).toBeVisible({ timeout: 10000 });
   });
+
+  /** Opens the page of the token `setupTestEnvironment` created and returns the box showing it. */
+  async function openTokenPage(page: import("@playwright/test").Page) {
+    await page
+      .locator('[data-test="service-tokens-table"] [data-test="token-name-link"]')
+      .first()
+      .click();
+    const tokenValue = page.locator('[data-test="service-token-value"]');
+    await expect(tokenValue).toBeVisible({ timeout: 10000 });
+    return tokenValue;
+  }
+
+  /**
+   * What a token may do: read its organization, which every token of these tests can, and list the
+   * service tokens, which is one of the sensitive actions.
+   */
+  async function accessOf(
+    request: import("@playwright/test").APIRequestContext,
+    token: string | null,
+    organizationId: string
+  ): Promise<{ readOrganization: number; listServiceTokens: number }> {
+    const headers = { Authorization: `Bearer ${token?.trim()}` };
+    const organization = await request.get(`${API_BASE_URL}/organizations/${organizationId}`, {
+      headers,
+    });
+    const serviceTokens = await request.get(
+      `${API_BASE_URL}/service_token?organization_id=${organizationId}`,
+      { headers }
+    );
+    return {
+      readOrganization: organization.status(),
+      listServiceTokens: serviceTokens.status(),
+    };
+  }
+
+  test("should show a token that cannot do sensitive actions unless asked otherwise", async ({
+    page,
+    request,
+  }) => {
+    const { organizationId } = await setupTestEnvironment(page, request, "sensitive");
+    const tokenValue = await openTokenPage(page);
+    const aiConfig = page.locator('[data-test="service-token-ai-config"] .cm-content').first();
+    const checkbox = page.locator('[data-test="service-token-block-sensitive-actions"]');
+
+    await expect(checkbox).toBeChecked();
+    const protectedToken = (await tokenValue.textContent()) ?? "";
+    await expect(aiConfig).toContainText(protectedToken.trim());
+    expect(await accessOf(request, protectedToken, organizationId)).toEqual({
+      readOrganization: 200,
+      listServiceTokens: 403,
+    });
+
+    await checkbox.uncheck();
+    await expect(tokenValue).not.toHaveText(protectedToken);
+    const originalToken = (await tokenValue.textContent()) ?? "";
+    await expect(aiConfig).toContainText(originalToken.trim());
+    expect(await accessOf(request, originalToken, organizationId)).toEqual({
+      readOrganization: 200,
+      listServiceTokens: 200,
+    });
+  });
+
+  test("should attenuate a token without sensitive actions unless asked otherwise", async ({
+    page,
+    request,
+  }) => {
+    const { organizationId } = await setupTestEnvironment(page, request, "attenuate");
+    await openTokenPage(page);
+    const checkbox = page.locator('[data-test="attenuation-block-sensitive-actions"]');
+    const generate = page.locator('[data-test="attenuation-generate-button"]');
+    const attenuatedToken = page.locator('[data-test="attenuated-token"] .cm-content');
+
+    await expect(checkbox).toBeChecked();
+    await generate.click();
+    await expect(attenuatedToken).toBeVisible({ timeout: 10000 });
+    expect(await accessOf(request, await attenuatedToken.textContent(), organizationId)).toEqual({
+      readOrganization: 200,
+      listServiceTokens: 403,
+    });
+
+    // The token generated with the other setting goes away with it.
+    await checkbox.uncheck();
+    await expect(attenuatedToken).toBeHidden();
+    await generate.click();
+    await expect(attenuatedToken).toBeVisible({ timeout: 10000 });
+    expect(await accessOf(request, await attenuatedToken.textContent(), organizationId)).toEqual({
+      readOrganization: 200,
+      listServiceTokens: 200,
+    });
+  });
 });

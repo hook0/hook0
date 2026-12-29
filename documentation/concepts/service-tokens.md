@@ -69,8 +69,11 @@ Common restrictions:
 - [Application](applications.md) scope: limit to specific [applications](applications.md)
 - Expiration: automatic token expiry
 - Operation limits: restrict to read-only operations
+- [Sensitive actions](/how-to-guides/manage-service-tokens#sensitive-actions): the dashboard blocks them by default, so that a token cannot manage service tokens, application secrets or members
 
-This is useful when sharing tokens with third-party services or temporary workers.
+Blocking sensitive actions does not cover subscriptions. The token can still create them and read their [signing secrets](subscriptions.md#subscription-secrets), and both outlive the token. To prevent this, use a [read-only token](/how-to-guides/manage-service-tokens#create-a-read-only-service-token).
+
+Attenuation is useful when sharing tokens with third-party services or temporary workers.
 
 ## Security practices
 

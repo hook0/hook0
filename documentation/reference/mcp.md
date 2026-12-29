@@ -47,10 +47,12 @@ Service tokens authenticate the MCP server with your Hook0 organization.
 3. Click **Service Tokens** in the left sidebar
 4. Click **Create Service Token**
 5. Name it (e.g., "Claude MCP" or "Cursor AI")
-6. **Copy the token**, which is your `HOOK0_API_TOKEN`
+6. Open it from the list and **copy the token**, which is your `HOOK0_API_TOKEN`
 
 :::warning Security Best Practice
-Service tokens have full access to your organization. For production environments, consider using [token attenuation](../how-to-guides/manage-service-tokens.md#token-attenuation) to restrict permissions to specific applications.
+Service tokens have access to all the applications of your organization. For production environments, consider using [token attenuation](../how-to-guides/manage-service-tokens.md#token-attenuation) to restrict permissions to specific applications.
+
+By default, the token you copy from the dashboard cannot do [sensitive actions](../how-to-guides/manage-service-tokens.md#sensitive-actions). Among the tools of the MCP server, this only concerns `applications.delete`, which answers with an error.
 :::
 
 ### 3. Configure Your AI Assistant
@@ -410,7 +412,7 @@ Your webhook is working correctly!
 
 ### Service Token Management
 
-Service tokens have full organization access by default. For production use, follow these security practices:
+Service tokens have access to every application of the organization by default. For production use, follow these security practices:
 
 1. **[Use token attenuation](../how-to-guides/manage-service-tokens.md#token-attenuation)** to restrict access to specific applications
 2. **[Set expiration dates](../how-to-guides/manage-service-tokens.md#how-to-attenuate-your-token)** for tokens used in temporary contexts
@@ -547,7 +549,7 @@ Currently, MCP is primarily supported by Claude (Anthropic), Cursor, Windsurf, a
 
 ### What happens if I delete something by accident?
 
-Deleted resources cannot be automatically restored. Use [read-only mode](#read-only-mode) to prevent accidental modifications, or create attenuated tokens with limited permissions.
+Deleted resources cannot be automatically restored. By default, the tokens you copy from the dashboard cannot delete an application, but they can delete event types and subscriptions. Use [read-only mode](#read-only-mode) to prevent accidental modifications, or create attenuated tokens with limited permissions.
 
 ### Can multiple team members use MCP?
 
