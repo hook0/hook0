@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE iam.organization SET matomo_activation_emitted_at = statement_timestamp() WHERE organization__id = $1 AND matomo_activation_emitted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fde8c7d2bc50867cbec3cc1e0c32e6b55bf72950fdd4fbdea9ec60d4f8175829"
+}

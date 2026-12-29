@@ -798,6 +798,7 @@ pub(crate) mod test_support {
         /// Ready to hand to `MailerSmtpConfig::smtp_connection_url`.
         pub connection_url: String,
         messages: Arc<Mutex<Vec<String>>>,
+        quiet: Arc<AtomicBool>,
         stop: Arc<AtomicBool>,
     }
 
@@ -810,9 +811,11 @@ pub(crate) mod test_support {
                 .expect("fake smtp non-blocking");
 
             let messages = Arc::new(Mutex::new(Vec::new()));
+            let quiet = Arc::new(AtomicBool::new(false));
             let stop = Arc::new(AtomicBool::new(false));
             let live = Arc::new(AtomicUsize::new(0));
             let messages_thread = Arc::clone(&messages);
+            let quiet_thread = Arc::clone(&quiet);
             let stop_thread = Arc::clone(&stop);
 
             std::thread::spawn(move || {
@@ -825,10 +828,11 @@ pub(crate) mod test_support {
                             }
                             live.fetch_add(1, Ordering::Relaxed);
                             let messages = Arc::clone(&messages_thread);
+                            let quiet = Arc::clone(&quiet_thread);
                             let stop = Arc::clone(&stop_thread);
                             let live = Arc::clone(&live);
                             std::thread::spawn(move || {
-                                serve(stream, &messages, &stop);
+                                serve(stream, &messages, &quiet, &stop);
                                 live.fetch_sub(1, Ordering::Relaxed);
                             });
                         }
@@ -846,8 +850,15 @@ pub(crate) mod test_support {
             Self {
                 connection_url: format!("smtp://{addr}"),
                 messages,
+                quiet,
                 stop,
             }
+        }
+
+        /// From now on, keep connections open but stop answering commands, like
+        /// a mail server that hangs.
+        pub fn go_quiet(&self) {
+            self.quiet.store(true, Ordering::Relaxed);
         }
 
         /// How many messages this server has accepted so far.
@@ -893,7 +904,12 @@ pub(crate) mod test_support {
 
     /// Speak SMTP on one accepted connection until the client quits, the server
     /// is stopped, or the connection outlives its budget.
-    fn serve(mut stream: TcpStream, messages: &Mutex<Vec<String>>, stop: &AtomicBool) {
+    fn serve(
+        mut stream: TcpStream,
+        messages: &Mutex<Vec<String>>,
+        quiet: &AtomicBool,
+        stop: &AtomicBool,
+    ) {
         // Short read timeout so an idle connection still wakes up often enough
         // to notice the server was stopped; the deadline below is what actually
         // ends it.
@@ -913,6 +929,9 @@ pub(crate) mod test_support {
             let Some(line) = read_line(&mut stream, &mut buf, deadline, stop) else {
                 break;
             };
+            if quiet.load(Ordering::Relaxed) {
+                continue;
+            }
             let command = line.to_ascii_uppercase();
 
             if command.starts_with("QUIT") {

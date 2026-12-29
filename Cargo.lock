@@ -2994,6 +2994,7 @@ dependencies = [
  "thousands",
  "tikv-jemallocator",
  "tokio",
+ "tokio-util",
  "tracing",
  "tracing-actix-web",
  "url",
