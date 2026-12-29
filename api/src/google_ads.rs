@@ -712,12 +712,14 @@ pub async fn mark_first_webhook_delivered_uploaded(
 #[cfg(test)]
 pub(crate) mod test_support {
     use std::io::{Read, Write};
-    use std::net::{TcpListener, TcpStream};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, LazyLock, Mutex};
     use std::time::Duration;
 
+    use actix_web::rt::net::TcpSocket;
     use sqlx::PgPool;
+    use sqlx::postgres::PgPoolOptions;
     use uuid::Uuid;
 
     /// One captured HTTP request that hit the fake Google Ads endpoint.
@@ -1099,10 +1101,31 @@ pub(crate) mod test_support {
         .expect("seed subscription");
         subscription_id
     }
-    /// SMTP endpoint that refuses every connection: nothing listens on port 2.
-    /// A send against it fails at the transport boundary — a genuine failure,
-    /// not a mock of any code under test.
-    pub(crate) const DEAD_SMTP_CONNECTION_URL: &str = "smtp://127.0.0.1:2";
+
+    /// A loopback address that refuses every connection.
+    ///
+    /// Its port is bound but never listened on, and stays so until the test
+    /// process ends, so nothing else can be given it. A hardcoded port is not
+    /// refused everywhere: under WSL's mirrored networking, connecting to one
+    /// that nothing has bound times out instead.
+    pub(crate) fn refusing_address() -> SocketAddr {
+        static HELD: LazyLock<(TcpSocket, SocketAddr)> = LazyLock::new(|| {
+            let socket = TcpSocket::new_v4().expect("open a socket");
+            socket
+                .bind(([127, 0, 0, 1], 0).into())
+                .expect("bind a loopback port");
+            let address = socket.local_addr().expect("read the bound address");
+            (socket, address)
+        });
+
+        HELD.1
+    }
+
+    /// SMTP endpoint that refuses every connection (see [`refusing_address`]). A
+    /// send against it fails at the transport boundary — a genuine failure, not
+    /// a mock of any code under test.
+    pub(crate) static DEAD_SMTP_CONNECTION_URL: LazyLock<String> =
+        LazyLock::new(|| format!("smtp://{}", refusing_address()));
 
     /// Attach a user to an organization with a role, so authorization passes.
     pub(crate) async fn seed_membership(pool: &PgPool, user: Uuid, org: Uuid, role: &str) {
@@ -1117,6 +1140,25 @@ pub(crate) mod test_support {
         .expect("seed membership");
     }
 
+    /// A pool on the test database of `pool` whose connections are its own, for
+    /// tests that hold a lock while a request waits on it.
+    ///
+    /// The pools `#[sqlx::test]` hands out draw from 20 connections shared by
+    /// every test running at the same time. While the others hold them all, a
+    /// test can be left waiting seconds for its next one: long enough for the
+    /// request it fired to run into `LOCK_TIMEOUT` before the test can see it
+    /// wait, or not to reach the lock in time.
+    ///
+    /// These connections come on top of the 20, so this is for the few tests
+    /// that need it: Postgres accepts 100 by default.
+    pub(crate) async fn unshared_pool(pool: &PgPool) -> PgPool {
+        PgPoolOptions::new()
+            .max_connections(5)
+            .connect_with(pool.connect_options().as_ref().clone())
+            .await
+            .expect("open a pool of its own on the test database")
+    }
+
     /// How long a test waits for the request it fired to queue behind the
     /// transaction the test holds. Generous: in an unoptimized build, Argon2
     /// alone can take seconds before a login or a password change reaches the
@@ -1127,6 +1169,10 @@ pub(crate) mod test_support {
     /// request fired alongside is queued behind the transaction the test holds.
     /// Returns whether that happened within [`QUEUEING_TIMEOUT`] of wall-clock
     /// time, the polling queries included.
+    ///
+    /// `pool` must come from [`unshared_pool`]: polling takes a connection on
+    /// top of the test's and the request's, and has to get it before the
+    /// request gives up on the lock.
     pub(crate) async fn some_backend_waits_on_a_lock(pool: &PgPool) -> bool {
         let step = Duration::from_millis(25);
         tokio::time::timeout(QUEUEING_TIMEOUT, async {
@@ -1209,7 +1255,7 @@ pub(crate) mod test_support {
             pool,
             biscuit_private_key,
             google_ads,
-            DEAD_SMTP_CONNECTION_URL,
+            &DEAD_SMTP_CONNECTION_URL,
         )
         .await
     }
@@ -1308,11 +1354,11 @@ pub(crate) mod test_support {
     }
 
     /// Build a real `Mailer` whose SMTP transport points at an unreachable
-    /// endpoint (`smtp://127.0.0.1:2` — nothing listens on port 2) with a short
-    /// timeout. `Mailer::new` still succeeds because the startup connection test
-    /// only warns, but any actual `send_mail` fails at the transport boundary.
-    /// This is a genuine send failure at the SMTP boundary — NOT a mock of any
-    /// code under test — so tests can exercise real send-failure paths.
+    /// endpoint ([`DEAD_SMTP_CONNECTION_URL`]) with a short timeout.
+    /// `Mailer::new` still succeeds because the startup connection test only
+    /// warns, but any actual `send_mail` fails at the transport boundary. This is
+    /// a genuine send failure at the SMTP boundary — NOT a mock of any code under
+    /// test — so tests can exercise real send-failure paths.
     pub(crate) async fn failing_mailer() -> crate::mailer::Mailer {
         use lettre::Address;
         use std::str::FromStr;
@@ -1321,7 +1367,7 @@ pub(crate) mod test_support {
         let url = Url::parse("http://localhost").expect("localhost url");
         let support = Address::from_str("support@hook0.com").expect("support address");
         let smtp = crate::mailer::MailerSmtpConfig {
-            smtp_connection_url: "smtp://127.0.0.1:2".to_string(),
+            smtp_connection_url: DEAD_SMTP_CONNECTION_URL.clone(),
             smtp_timeout: Duration::from_millis(200),
             sender_name: "Hook0 Test".to_string(),
             sender_address: Address::from_str("noreply@hook0.com").expect("sender address"),

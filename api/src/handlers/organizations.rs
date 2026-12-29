@@ -1163,7 +1163,7 @@ mod quota_race_tests {
 mod role_revocation_tests {
     use crate::google_ads::test_support::{
         issue_user_token, seed_membership, seed_org, seed_user, some_backend_waits_on_a_lock,
-        test_state,
+        test_state, unshared_pool,
     };
     use actix_web::body::MessageBody;
     use actix_web::dev::{ServiceFactory, ServiceRequest, ServiceResponse};
@@ -1506,6 +1506,7 @@ mod role_revocation_tests {
     /// instead of deadlocking.
     #[sqlx::test]
     async fn edit_role_racing_a_user_deletion_queues_behind_it(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let private_key = biscuit_auth::PrivateKey::new();
 
         let admin = seed_user(&pool).await;
@@ -1537,6 +1538,7 @@ mod role_revocation_tests {
     /// of deadlocking.
     #[sqlx::test]
     async fn revoke_racing_a_user_deletion_queues_behind_it(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let private_key = biscuit_auth::PrivateKey::new();
 
         let admin = seed_user(&pool).await;

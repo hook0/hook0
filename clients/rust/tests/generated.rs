@@ -14,7 +14,10 @@
 //! every operation the document declares was reached. An operation the API grows therefore fails
 //! this suite until it is driven here, rather than going unnoticed.
 
+mod common;
+
 use actix_web::dev::ServerHandle;
+use actix_web::rt::net::TcpSocket;
 use actix_web::{App, HttpRequest, HttpResponse, HttpServer, web};
 use hook0_client::generated;
 use hook0_client::generated::{RequestError, Transport};
@@ -380,6 +383,8 @@ struct Walk {
     state: ApiState,
     base: Arc<Mutex<Url>>,
     listening: Url,
+    /// Where nothing answers, and the socket that keeps it so.
+    refusing: (TcpSocket, Url),
     handle: ServerHandle,
     mode: Mutex<Mode>,
     reached: Mutex<BTreeSet<String>>,
@@ -422,6 +427,7 @@ impl Walk {
             state,
             base: Arc::new(Mutex::new(listening.clone())),
             listening,
+            refusing: common::refusing_api(),
             handle,
             mode: Mutex::new(Mode::ReadsBack { optionals: true }),
             reached: Mutex::new(BTreeSet::new()),
@@ -464,8 +470,8 @@ impl Walk {
         *self.mode.lock().expect("the mode is writable") = mode;
         let mut base = self.base.lock().expect("the base URL is writable");
         *base = match mode {
-            // A port nothing is bound to, which is a request that gets no answer at all.
-            Mode::Unreachable => Url::parse("http://127.0.0.1:1").expect("a parsable dead port"),
+            // A port nothing listens on, which is a request that gets no answer at all.
+            Mode::Unreachable => self.refusing.1.clone(),
             _ => self.listening.clone(),
         };
     }

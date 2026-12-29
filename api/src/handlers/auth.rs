@@ -2619,7 +2619,7 @@ mod resend_verification_email_tests {
         let email = format!("smtp-down-{}@example.com", Uuid::new_v4());
         let user_id = seed_unverified_user(&pool, &email).await;
 
-        let resp = resend_via(&pool, DEAD_SMTP_CONNECTION_URL, &email).await;
+        let resp = resend_via(&pool, &DEAD_SMTP_CONNECTION_URL, &email).await;
         assert_eq!(
             resp.status(),
             StatusCode::NO_CONTENT,
@@ -2662,7 +2662,7 @@ mod resend_verification_email_tests {
 
         for _ in 0..=super::RESEND_VERIFICATION_EMAIL_MAX_PER_WINDOW {
             assert_eq!(
-                resend_via(&pool, DEAD_SMTP_CONNECTION_URL, &email)
+                resend_via(&pool, &DEAD_SMTP_CONNECTION_URL, &email)
                     .await
                     .status(),
                 StatusCode::NO_CONTENT
@@ -2690,7 +2690,7 @@ mod resend_verification_email_tests {
 
 #[cfg(test)]
 mod verify_email_single_use_tests {
-    use crate::google_ads::test_support::test_state;
+    use crate::google_ads::test_support::{test_state, unshared_pool};
     use crate::iam::create_email_verification_token;
     use actix_web::{App, http::StatusCode, test, web};
     use chrono::{DateTime, Utc};
@@ -2813,6 +2813,7 @@ mod verify_email_single_use_tests {
     /// same link still works once the lock is free.
     #[sqlx::test]
     async fn a_verification_that_cannot_open_a_session_leaves_the_link_usable(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let private_key = biscuit_auth::PrivateKey::new();
         let email = format!("verify-retry-{}@example.com", Uuid::new_v4());
         let user_id = seed_unverified_user(&pool, &email).await;
@@ -2927,6 +2928,7 @@ mod verify_email_single_use_tests {
 mod verify_email_password_tests {
     use crate::google_ads::test_support::{
         seed_membership, seed_org, seed_user, some_backend_waits_on_a_lock, test_state,
+        unshared_pool,
     };
     use crate::iam::{create_email_verification_token, create_reset_password_token};
     use actix_web::{App, http::StatusCode, test, web};
@@ -3179,6 +3181,7 @@ mod verify_email_password_tests {
     /// so the only thing that can refuse the verification is the password.
     #[sqlx::test]
     async fn a_verification_ordered_after_a_password_replacement_is_refused(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let private_key = biscuit_auth::PrivateKey::new();
         let (user_id, _) = seed_unverified_account(&pool).await;
         let link = verification_link(&private_key, user_id);
@@ -3730,7 +3733,7 @@ mod begin_reset_password_tests {
         let email = format!("smtp-down-{}@example.com", Uuid::new_v4());
         seed_account(&pool, &email).await;
 
-        let known = begin_reset_via(&pool, DEAD_SMTP_CONNECTION_URL, &email).await;
+        let known = begin_reset_via(&pool, &DEAD_SMTP_CONNECTION_URL, &email).await;
         assert_eq!(
             known.status(),
             StatusCode::NO_CONTENT,
@@ -3739,7 +3742,7 @@ mod begin_reset_password_tests {
 
         let unknown = begin_reset_via(
             &pool,
-            DEAD_SMTP_CONNECTION_URL,
+            &DEAD_SMTP_CONNECTION_URL,
             &format!("nobody-{}@example.com", Uuid::new_v4()),
         )
         .await;
@@ -3797,7 +3800,7 @@ mod begin_reset_password_tests {
         let sent_at = reset_sent_at(&pool, user_id).await;
         let count = reset_count(&pool, user_id).await;
         assert_eq!(
-            begin_reset_via(&pool, DEAD_SMTP_CONNECTION_URL, &email)
+            begin_reset_via(&pool, &DEAD_SMTP_CONNECTION_URL, &email)
                 .await
                 .status(),
             StatusCode::NO_CONTENT
@@ -3957,7 +3960,7 @@ mod begin_reset_password_tests {
         let email = format!("release-{}@example.com", Uuid::new_v4());
         let user_id = seed_account(&pool, &email).await;
 
-        let resp = begin_reset_via(&pool, DEAD_SMTP_CONNECTION_URL, &email).await;
+        let resp = begin_reset_via(&pool, &DEAD_SMTP_CONNECTION_URL, &email).await;
         assert_eq!(resp.status(), StatusCode::NO_CONTENT);
 
         assert!(
@@ -4000,7 +4003,7 @@ mod begin_reset_password_tests {
 
         for _ in 0..=super::BEGIN_RESET_PASSWORD_MAX_PER_WINDOW {
             assert_eq!(
-                begin_reset_via(&pool, DEAD_SMTP_CONNECTION_URL, &email)
+                begin_reset_via(&pool, &DEAD_SMTP_CONNECTION_URL, &email)
                     .await
                     .status(),
                 StatusCode::NO_CONTENT
@@ -4671,7 +4674,9 @@ mod password_reset_link_tests {
 
 #[cfg(test)]
 mod refresh_rotation_tests {
-    use crate::google_ads::test_support::{seed_user, some_backend_waits_on_a_lock, test_state};
+    use crate::google_ads::test_support::{
+        seed_user, some_backend_waits_on_a_lock, test_state, unshared_pool,
+    };
     use crate::iam::{lock_user_sessions, revoke_user_session_tokens};
     use actix_web::http::StatusCode;
     use actix_web::{App, test, web};
@@ -5007,6 +5012,7 @@ mod refresh_rotation_tests {
     /// can no longer be exchanged, even though the middleware found it usable.
     #[sqlx::test]
     async fn a_refresh_ordered_after_a_revocation_is_refused(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         let (refresh_token, _) = issue_refresh_token(&pool, &private_key, user).await;
@@ -5049,6 +5055,7 @@ mod refresh_rotation_tests {
     /// account's.
     #[sqlx::test]
     async fn a_login_ordered_after_a_password_replacement_is_refused(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         set_password(&pool, user, CURRENT_PASSWORD).await;
@@ -5111,6 +5118,7 @@ mod refresh_rotation_tests {
     /// tokens are visible to it, though they did not exist when it started.
     #[sqlx::test]
     async fn a_revocation_ordered_after_a_mint_expires_its_tokens(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let user = seed_user(&pool).await;
 
         let mut mint = pool.begin().await.expect("begin mint");
@@ -5150,6 +5158,7 @@ mod refresh_rotation_tests {
     /// left alone.
     #[sqlx::test]
     async fn a_logout_ordered_after_a_mint_expires_its_tokens(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         let session_id = Uuid::new_v4();
@@ -5200,6 +5209,7 @@ mod refresh_rotation_tests {
     /// with every other session of the account.
     #[sqlx::test]
     async fn a_password_change_ordered_after_a_mint_expires_its_tokens(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         set_password(&pool, user, CURRENT_PASSWORD).await;
@@ -5254,6 +5264,7 @@ mod refresh_rotation_tests {
     /// it must not overwrite the one the reset set.
     #[sqlx::test]
     async fn a_password_change_ordered_after_a_password_replacement_is_refused(pool: PgPool) {
+        let pool = unshared_pool(&pool).await;
         let private_key = biscuit_auth::PrivateKey::new();
         let user = seed_user(&pool).await;
         set_password(&pool, user, CURRENT_PASSWORD).await;
@@ -5459,7 +5470,7 @@ mod email_matching_tests {
     async fn login_ignores_the_case_of_ascii_letters(pool: PgPool) {
         let user_id = seed_user_with_email(&pool, "Jane.Doe@Example.com").await;
         set_password_hash(&pool, user_id, &hash_of(PASSWORD).await).await;
-        let app = init_api!(pool, DEAD_SMTP_CONNECTION_URL);
+        let app = init_api!(pool, &DEAD_SMTP_CONNECTION_URL);
 
         let (status, body) = post_json!(
             app,
@@ -5481,7 +5492,7 @@ mod email_matching_tests {
         let email = "jane@B\u{dc}CHER.example";
         let user_id = seed_user_with_email(&pool, email).await;
         set_password_hash(&pool, user_id, &hash_of(PASSWORD).await).await;
-        let app = init_api!(pool, DEAD_SMTP_CONNECTION_URL);
+        let app = init_api!(pool, &DEAD_SMTP_CONNECTION_URL);
 
         let (status, body) = post_json!(
             app,
@@ -5495,7 +5506,7 @@ mod email_matching_tests {
     #[sqlx::test]
     async fn login_does_not_match_an_address_on_another_domain(pool: PgPool) {
         let hash = hash_of(PASSWORD).await;
-        let app = init_api!(pool, DEAD_SMTP_CONNECTION_URL);
+        let app = init_api!(pool, &DEAD_SMTP_CONNECTION_URL);
 
         for (registered, typed) in ADDRESSES_ON_DISTINCT_DOMAINS {
             let user_id = seed_user_with_email(&pool, registered).await;
