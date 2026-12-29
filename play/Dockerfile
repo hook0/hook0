@@ -1,4 +1,4 @@
-ARG RUST_VERSION=1.100-trixie
+ARG RUST_VERSION=1.101-trixie
 
 FROM rust:${RUST_VERSION} AS builder-rust
 WORKDIR /app

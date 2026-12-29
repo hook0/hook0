@@ -14,10 +14,10 @@ release = true
 publish = false
 
 [dependencies]
-actix-cors = "0.7.4"
+actix-cors = "0.7.5"
 actix-files = "0.7.11"
 actix-governor = "0.10.0"
-actix-web = "4.25.0"
+actix-web = "4.25.1"
 anyhow = "1.0.105"
 argon2 = "0.6.0"
 aws-sdk-s3 = { version = "1.167.0", default-features = false, features = ["behavior-version-latest", "sigv4a", "http-1x", "default-https-client", "rt-tokio"] }
@@ -30,11 +30,11 @@ futures-util = "0.3.34"
 hook0-client = { path = "../clients/rust", version = "3.0.0", default-features = false, features = ["producer"] }
 hook0-protobuf = { path = "../protobuf", version = "0.1.0" }
 hook0-sentry-integration = { path = "../sentry-integration", version = "0.1.0" }
-html2text = "0.17.4"
+html2text = "0.17.5"
 http-api-problem = { version = "0.60.0", features = ["actix-web"] }
 http-serde = "2.1.1"
 humantime = "2.4.0"
-ipnetwork = "0.21.1"
+ipnetwork = "0.22.0"
 lettre = { version = "0.11.27", default-features = false, features = ["builder", "smtp-transport", "pool", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 thousands = "0.2.0"
 tracing = "0.1.45"
@@ -55,8 +55,8 @@ serde_json = "1.0.157"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros", "uuid", "chrono", "json", "ipnetwork", "migrate"] }
 strum = { version = "0.28.0", features = ["derive"] }
 subtle = "2.6.1"
-thiserror = "2.0.24"
-tokio = { version = "1.55.0" }
+thiserror = "2.0.27"
+tokio = { version = "1.55.1" }
 url = "2.5.9"
 uuid = { version = "1.30.0", features = ["serde", "v4", "v7"] }
 validator = { version = "0.21.0", features = ["derive"] }
@@ -69,7 +69,7 @@ tikv-jemallocator = { version = "0.8.0", optional = true }
 [dev-dependencies]
 # actix-web's own HTTP request type, needed only to name the service bound in
 # integration tests that drive the app through `test::init_service`.
-actix-http = "3.24.0"
+actix-http = "3.25.0"
 insta = { version = "1.49", features = ["json"] }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["metrics", "testing"] }
 proptest = "1"

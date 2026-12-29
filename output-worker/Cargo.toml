@@ -44,13 +44,13 @@ serde_json = "1.0.157"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros", "uuid", "chrono", "json"] }
 strum = { version = "0.28.0", features = ["derive"] }
-thiserror = "2.0.24"
-tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "time", "signal", "io-util"] }
+thiserror = "2.0.27"
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "time", "signal", "io-util"] }
 tokio-util = { version = "0.7.20", features = ["rt", "io"] }
 url = "2.5.9"
 uuid = { version = "1.30.0", features = ["v4", "v7"] }
 
 [dev-dependencies]
 proptest = "1"
-tokio = { version = "1.55.0", features = ["net"] }
+tokio = { version = "1.55.1", features = ["net"] }
 tracing-subscriber = "0.3.24"
