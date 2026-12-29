@@ -57,6 +57,7 @@ strum = { version = "0.28.0", features = ["derive"] }
 subtle = "2.6.1"
 thiserror = "2.0.27"
 tokio = { version = "1.55.1" }
+tokio-util = "0.7.20"
 url = "2.5.9"
 uuid = { version = "1.30.0", features = ["serde", "v4", "v7"] }
 validator = { version = "0.21.0", features = ["derive"] }

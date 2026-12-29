@@ -20,11 +20,14 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Mutex, Semaphore};
+use tokio::task::JoinSet;
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, trace, warn};
 use url::Url;
 use uuid::Uuid;
 
 mod app;
+mod background_tasks;
 mod client_options;
 mod cloudflare_turnstile;
 mod expired_tokens_cleanup;
@@ -1465,6 +1468,10 @@ async fn main() -> anyhow::Result<()> {
         // This semaphore is used to ensure we do not run multiple housekeeping tasks at the same because it can create unnecessary load on the database
         let housekeeping_semaphore = Arc::new(Semaphore::new(1));
 
+        // Tasks spawned in this set are told to stop, then waited for, once the web server has stopped
+        let stop_signal = CancellationToken::new();
+        let mut stoppable_tasks = JoinSet::new();
+
         // Spawn task to refresh materialized views
         let refresh_db = housekeeping_pool.clone();
         let refresh_housekeeping_semaphore = housekeeping_semaphore.clone();
@@ -1613,13 +1620,15 @@ async fn main() -> anyhow::Result<()> {
                 let matomo_db = housekeeping_pool.clone();
                 let matomo_semaphore = housekeeping_semaphore.clone();
                 let matomo_scan_limit = config.matomo_activation_scan_limit;
-                actix_web::rt::spawn(async move {
+                let matomo_stop_signal = stop_signal.clone();
+                stoppable_tasks.spawn_local(async move {
                     matomo::periodically_emit_activation_events(
                         &matomo_semaphore,
                         &matomo_db,
                         matomo_client,
                         Duration::from_secs(config.matomo_activation_period_in_s),
                         matomo_scan_limit,
+                        &matomo_stop_signal,
                     )
                     .await;
                 });
@@ -1737,15 +1746,18 @@ async fn main() -> anyhow::Result<()> {
                 max_per_step_per_run: config.reactivation_emails_max_per_step_per_run,
                 app_url: config.app_url.clone(),
                 biscuit_private_key: biscuit_private_key.clone(),
+                stop_item_timeout: background_tasks::STOP_ITEM_TIMEOUT,
             };
             let reactivation_period = config.reactivation_emails_period;
-            actix_web::rt::spawn(async move {
+            let reactivation_stop_signal = stop_signal.clone();
+            stoppable_tasks.spawn_local(async move {
                 reactivation_emails::periodically_send_reactivation_emails(
                     &reactivation_semaphore,
                     &reactivation_db,
                     reactivation_mailer,
                     reactivation_config,
                     reactivation_period,
+                    &reactivation_stop_signal,
                 )
                 .await;
             });
@@ -1824,11 +1836,22 @@ async fn main() -> anyhow::Result<()> {
             disable_serving_webapp: config.disable_serving_webapp,
             webapp_path,
         };
-        HttpServer::new(move || app::build_app(&app_factory_config))
-            .bind(&format!("{}:{}", config.ip, config.port))?
-            .run()
-            .await
-            .map_err(|e| e.into())
+        let server_result = match HttpServer::new(move || app::build_app(&app_factory_config))
+            .bind(&format!("{}:{}", config.ip, config.port))
+        {
+            Ok(server) => server.run().await,
+            Err(e) => Err(e),
+        };
+
+        // Must happen before returning, even if the server could not start: these tasks have to be dropped while the runtime is alive
+        background_tasks::stop(
+            &stop_signal,
+            stoppable_tasks,
+            background_tasks::STOP_TIMEOUT,
+        )
+        .await;
+
+        server_result.map_err(|e| e.into())
     } else {
         let private_key = PrivateKey::new();
         println!(

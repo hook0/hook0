@@ -18,7 +18,20 @@
 //! send failure releases the claim so a later pass retries (claim-first, so the
 //! happy path is at-most-once; a duplicate is only possible in the narrow crash
 //! window between a successful send and the claim commit — the same trade-off
-//! `google_ads::first_event_conversion` already accepts).
+//! `google_ads::first_event_conversion` already accepts — or when a send is
+//! reported as failed although the server accepted the email).
+//!
+//! Shutdown. The stop signal is checked before each claim and never between a
+//! claim and the outcome of its send, so an orderly shutdown loses nothing. A
+//! send that hangs during the shutdown is given up and its claim released, like
+//! any failed send. A claimed email is only lost if the process crashes or is
+//! killed mid-send, or if its claim cannot be released (database error, or
+//! `background_tasks::stop` gives up waiting).
+//!
+//! Housekeeping. The permit shared with the other housekeeping jobs is only held
+//! while recipients are selected, which is the part that is heavy on the database.
+//! It is not held while sending, because a mail server that hangs blocks this job
+//! until the shutdown and would block all the others with it.
 //!
 //! Sequencing. Candidates for every step are snapshotted at the START of a pass,
 //! before any send, so within one pass an org qualifies for at most one step.
@@ -46,12 +59,14 @@ use std::collections::HashSet;
 use std::str::FromStr;
 use std::time::Duration;
 use tokio::sync::Semaphore;
+use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 use url::Url;
 use uuid::Uuid;
 
 use biscuit_auth::PrivateKey;
 
+use crate::background_tasks::finish_item;
 use crate::mailer::{Mail, Mailer};
 use crate::problems::Hook0Problem;
 
@@ -130,6 +145,8 @@ pub struct ReactivationConfig {
     pub app_url: Url,
     /// Signs the opt-out token carried by that link.
     pub biscuit_private_key: PrivateKey,
+    /// How long the current send may still take once the job is asked to stop.
+    pub stop_item_timeout: Duration,
 }
 
 /// One recipient selected for a given step (the org's registrant).
@@ -147,11 +164,15 @@ pub async fn periodically_send_reactivation_emails(
     mailer: Mailer,
     config: ReactivationConfig,
     period: Duration,
+    stop_signal: &CancellationToken,
 ) {
-    sleep(STARTUP_GRACE_PERIOD).await;
+    stop_signal
+        .run_until_cancelled(sleep(STARTUP_GRACE_PERIOD))
+        .await;
 
-    while let Ok(permit) = housekeeping_semaphore.acquire().await {
-        match run_reactivation_pass(db, &mailer, &config).await {
+    while !stop_signal.is_cancelled() {
+        match run_reactivation_pass(housekeeping_semaphore, db, &mailer, &config, stop_signal).await
+        {
             Ok(0) => {}
             Ok(sent) => info!(
                 target: "api::reactivation",
@@ -160,30 +181,57 @@ pub async fn periodically_send_reactivation_emails(
             ),
             Err(e) => error!("Could not run reactivation email pass: {e}"),
         }
-        drop(permit);
 
-        sleep(period).await;
+        stop_signal.run_until_cancelled(sleep(period)).await;
     }
 }
 
-/// One pass: snapshot recipients for every step up front, then claim-and-send
-/// each. Returns how many emails were sent.
+/// One pass: snapshot recipients for every step up front, under the housekeeping
+/// semaphore, then claim-and-send each without it, until `stop_signal` is
+/// cancelled. Returns how many emails were sent.
 async fn run_reactivation_pass(
+    housekeeping_semaphore: &Semaphore,
     db: &PgPool,
     mailer: &Mailer,
     config: &ReactivationConfig,
+    stop_signal: &CancellationToken,
 ) -> Result<u64, sqlx::Error> {
-    let planned = collect_pass(db, config).await?;
+    // The permit ends with this block: it must not be held while sending.
+    let planned = {
+        let Some(Ok(_permit)) = stop_signal
+            .run_until_cancelled(housekeeping_semaphore.acquire())
+            .await
+        else {
+            // Asked to stop while waiting; nothing ever closes the semaphore.
+            return Ok(0);
+        };
+        collect_pass(db, config).await?
+    };
 
     let mut sent: u64 = 0;
     for candidate in planned {
+        // Only stop here: once claimed, a step has to be sent or released.
+        if stop_signal.is_cancelled() {
+            break;
+        }
+
         // Exclusive claim BEFORE sending. A lost race (another instance) or an
         // already-recorded step yields false → skip, so no step is sent twice.
         if !claim_step(db, &candidate.user_id, candidate.step).await? {
             continue;
         }
 
-        match send_reactivation_email(mailer, &candidate, config).await {
+        let send = send_reactivation_email(mailer, &candidate, config);
+        let send_result = finish_item(send, stop_signal, config.stop_item_timeout)
+            .await
+            .unwrap_or_else(|| {
+                warn!(
+                    target: "api::reactivation",
+                    "SMTP server did not answer in time during the shutdown"
+                );
+                Err(Hook0Problem::InternalServerError)
+            });
+        match send_result {
             Ok(()) => sent += 1,
             Err(e) => {
                 warn!(
@@ -427,7 +475,11 @@ fn unsubscribe_url(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::google_ads::test_support::{failing_mailer, seed_event, seed_org, seed_user};
+    use crate::background_tasks::STOP_ITEM_TIMEOUT;
+    use crate::google_ads::test_support::{
+        failing_mailer, seed_event, seed_org, seed_user, test_state_with_smtp,
+    };
+    use crate::mailer::test_support::FakeSmtp;
     use biscuit_auth::Biscuit;
 
     /// Move a user's sign-up date `days` into the past so age thresholds unlock.
@@ -502,6 +554,7 @@ mod tests {
             max_per_step_per_run,
             app_url: Url::parse("https://app.hook0.com/").expect("app url"),
             biscuit_private_key: PrivateKey::new(),
+            stop_item_timeout: STOP_ITEM_TIMEOUT,
         }
     }
 
@@ -941,9 +994,15 @@ mod tests {
 
         // Drive the REAL pass. The SMTP endpoint is unreachable, so the send
         // fails at the boundary and the loop must release the claim.
-        let sent = run_reactivation_pass(&pool, &mailer, &config)
-            .await
-            .expect("pass runs despite send failure");
+        let sent = run_reactivation_pass(
+            &Semaphore::new(1),
+            &pool,
+            &mailer,
+            &config,
+            &CancellationToken::new(),
+        )
+        .await
+        .expect("pass runs despite send failure");
         assert_eq!(sent, 0, "a failed send must not be counted as sent");
 
         // Claim released: no row persisted for the org, so it is not marked as
@@ -964,5 +1023,243 @@ mod tests {
         );
         assert_eq!(next[0].user_id, user);
         assert_eq!(next[0].step, STEP_DAY1);
+    }
+
+    /// The task ends as soon as it is asked to, even during its startup wait.
+    #[actix_web::test]
+    async fn stops_during_the_startup_wait() {
+        let db = PgPool::connect_lazy("postgres://localhost/unused").expect("lazy pool");
+        let mailer = failing_mailer().await;
+        let stop_signal = CancellationToken::new();
+        let semaphore = Semaphore::new(1);
+
+        let task = periodically_send_reactivation_emails(
+            &semaphore,
+            &db,
+            mailer,
+            test_config(NO_LIMIT),
+            Duration::from_secs(3600),
+            &stop_signal,
+        );
+        let stop = async {
+            sleep(Duration::from_millis(50)).await;
+            stop_signal.cancel();
+        };
+
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            futures_util::future::join(task, stop),
+        )
+        .await
+        .expect("the task must stop when asked to");
+    }
+
+    /// A `Mailer` that delivers to `smtp`.
+    async fn working_mailer(pool: &PgPool, smtp: &FakeSmtp) -> Mailer {
+        test_state_with_smtp(pool.clone(), PrivateKey::new(), None, &smtp.connection_url)
+            .await
+            .mailer
+    }
+
+    /// Once asked to stop, a pass claims nothing: a claim without a send would
+    /// make the reader miss that step for good.
+    #[sqlx::test]
+    async fn stopping_claims_nothing_more(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let mailer = working_mailer(&pool, &smtp).await;
+        let config = test_config(NO_LIMIT);
+        let user = seed_user(&pool).await;
+        let _org = seed_org(&pool, user).await;
+        backdate_signup(&pool, user, 2).await;
+        let stop_signal = CancellationToken::new();
+        stop_signal.cancel();
+
+        let sent = run_reactivation_pass(&Semaphore::new(1), &pool, &mailer, &config, &stop_signal)
+            .await
+            .expect("pass ok");
+
+        assert_eq!(sent, 0);
+        assert_eq!(smtp.delivered(), 0);
+        assert!(steps_sent(&pool, user).await.is_empty());
+
+        // The reader is picked up after the restart.
+        let sent = run_reactivation_pass(
+            &Semaphore::new(1),
+            &pool,
+            &mailer,
+            &config,
+            &CancellationToken::new(),
+        )
+        .await
+        .expect("pass ok");
+        assert_eq!(sent, 1);
+    }
+
+    /// Wherever the signal lands in a pass, the steps recorded as sent are
+    /// exactly the mails that left.
+    #[sqlx::test]
+    async fn stopping_mid_pass_keeps_claims_and_sends_consistent(pool: PgPool) {
+        const READERS: usize = 20;
+        let smtp = FakeSmtp::start();
+        let mailer = working_mailer(&pool, &smtp).await;
+        let config = test_config(NO_LIMIT);
+        let mut users = Vec::new();
+        for _ in 0..READERS {
+            let user = seed_user(&pool).await;
+            let _org = seed_org(&pool, user).await;
+            backdate_signup(&pool, user, 2).await;
+            users.push(user);
+        }
+        let stop_signal = CancellationToken::new();
+
+        let pass = async {
+            let result =
+                run_reactivation_pass(&Semaphore::new(1), &pool, &mailer, &config, &stop_signal)
+                    .await;
+            // Also ends `stop` if nothing was ever sent.
+            stop_signal.cancel();
+            result
+        };
+        let stop = async {
+            while smtp.delivered() == 0 && !stop_signal.is_cancelled() {
+                sleep(Duration::from_millis(1)).await;
+            }
+            stop_signal.cancel();
+        };
+        let (sent, ()) = futures_util::future::join(pass, stop).await;
+        let sent = usize::try_from(sent.expect("pass ok")).expect("small count");
+
+        let mut recorded = 0;
+        for user in users {
+            recorded += steps_sent(&pool, user).await.len();
+        }
+        assert_eq!(recorded, smtp.delivered());
+        assert_eq!(recorded, sent);
+        assert!(
+            (1..READERS).contains(&recorded),
+            "the pass must have been stopped midway, {recorded} sent"
+        );
+    }
+
+    /// A mail server that hangs must not make the reader miss the step: the send
+    /// is given up during the shutdown, early enough to release its claim.
+    #[sqlx::test]
+    async fn a_send_that_hangs_during_shutdown_releases_its_claim(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let mailer = working_mailer(&pool, &smtp).await;
+        smtp.go_quiet();
+        let config = ReactivationConfig {
+            stop_item_timeout: Duration::from_millis(200),
+            ..test_config(NO_LIMIT)
+        };
+        let user = seed_user(&pool).await;
+        let _org = seed_org(&pool, user).await;
+        backdate_signup(&pool, user, 2).await;
+        let stop_signal = CancellationToken::new();
+        let semaphore = Semaphore::new(1);
+
+        let pass = run_reactivation_pass(&semaphore, &pool, &mailer, &config, &stop_signal);
+        let stop = async {
+            while steps_sent(&pool, user).await.is_empty() {
+                sleep(Duration::from_millis(5)).await;
+            }
+            stop_signal.cancel();
+        };
+        let (sent, ()) = tokio::time::timeout(
+            Duration::from_secs(10),
+            futures_util::future::join(pass, stop),
+        )
+        .await
+        .expect("the pass must give up on the hanging send");
+
+        assert_eq!(sent.expect("pass ok"), 0);
+        assert_eq!(smtp.delivered(), 0);
+        assert!(
+            steps_sent(&pool, user).await.is_empty(),
+            "the claim must be released"
+        );
+
+        // The reader is picked up after the restart.
+        let next = collect_pass(&pool, &config).await.expect("collect next");
+        assert_eq!(next.len(), 1);
+        assert_eq!(next[0].user_id, user);
+        assert_eq!(next[0].step, STEP_DAY1);
+    }
+
+    /// A mail server that hangs blocks this job until the shutdown, but must not
+    /// keep the permit that the other housekeeping jobs wait for.
+    #[sqlx::test]
+    async fn a_hanging_send_does_not_hold_the_housekeeping_permit(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let mailer = working_mailer(&pool, &smtp).await;
+        smtp.go_quiet();
+        let config = ReactivationConfig {
+            stop_item_timeout: Duration::from_millis(200),
+            ..test_config(NO_LIMIT)
+        };
+        let user = seed_user(&pool).await;
+        let _org = seed_org(&pool, user).await;
+        backdate_signup(&pool, user, 2).await;
+        let stop_signal = CancellationToken::new();
+        let semaphore = Semaphore::new(1);
+
+        let pass = run_reactivation_pass(&semaphore, &pool, &mailer, &config, &stop_signal);
+        let observe = async {
+            // The claim is recorded right before the send, which then hangs.
+            while steps_sent(&pool, user).await.is_empty() {
+                sleep(Duration::from_millis(5)).await;
+            }
+            let available = semaphore.available_permits();
+            stop_signal.cancel();
+            available
+        };
+        let (sent, available) = tokio::time::timeout(
+            Duration::from_secs(10),
+            futures_util::future::join(pass, observe),
+        )
+        .await
+        .expect("the pass must give up on the hanging send");
+
+        assert_eq!(sent.expect("pass ok"), 0);
+        assert_eq!(available, 1, "the permit must be free during the send");
+    }
+
+    /// The selection is what the permit is for: a pass does nothing while another
+    /// housekeeping job holds it, and can still be stopped.
+    #[sqlx::test]
+    async fn a_pass_waits_for_the_housekeeping_permit(pool: PgPool) {
+        let smtp = FakeSmtp::start();
+        let mailer = working_mailer(&pool, &smtp).await;
+        let config = test_config(NO_LIMIT);
+        let user = seed_user(&pool).await;
+        let _org = seed_org(&pool, user).await;
+        backdate_signup(&pool, user, 2).await;
+        let stop_signal = CancellationToken::new();
+        let semaphore = Semaphore::new(1);
+        let _other_job = semaphore.acquire().await.expect("permit");
+
+        let mut pass = std::pin::pin!(run_reactivation_pass(
+            &semaphore,
+            &pool,
+            &mailer,
+            &config,
+            &stop_signal
+        ));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(300), pass.as_mut())
+                .await
+                .is_err(),
+            "the pass must wait for the permit"
+        );
+
+        stop_signal.cancel();
+        let sent = tokio::time::timeout(Duration::from_secs(5), pass)
+            .await
+            .expect("the pass must stop when asked to")
+            .expect("pass ok");
+
+        assert_eq!(sent, 0);
+        assert_eq!(smtp.delivered(), 0);
+        assert!(steps_sent(&pool, user).await.is_empty());
     }
 }

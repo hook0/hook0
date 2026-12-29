@@ -17,19 +17,26 @@
 //! id and tracking `token_auth` are all configured. Detection runs as a
 //! periodic, bounded background scan (never on the webhook-delivery hot path)
 //! that claims each eligible organization exactly once via the nullable
-//! `iam.organization.matomo_activation_emitted_at` marker: the marker is
-//! stamped first (so the claim is exclusive across instances and passes), the
-//! event is sent, and the claim is released (marker back to `NULL`) if the send
-//! fails so the organization stays eligible on the next pass.
+//! `iam.organization.matomo_activation_emitted_at` marker. One organization at
+//! a time, the marker is stamped first (so the claim is exclusive across
+//! instances and passes), the event is sent, and the claim is released (marker
+//! back to `NULL`) if the send fails so the organization stays eligible on the
+//! next pass.
 //!
 //! Claim-before-send makes the *claim* exactly-once across replicas, but the
 //! *emission* is at-most-once / best-effort: because the marker commits before
-//! the send, a process crash between the claim and a completed send leaves the
-//! marker stamped, so that organization is never re-claimed and its activation
-//! event is dropped permanently — there is no reconciliation. This is the
-//! deliberate inverse of the at-least-once Google Ads conversion job: an
+//! the send, a process crash (or kill) between the claim and a completed send
+//! leaves the marker stamped, so that organization is never re-claimed and its
+//! activation event is dropped permanently — there is no reconciliation. This
+//! is the deliberate inverse of the at-least-once Google Ads conversion job: an
 //! explicit send failure retries, but a crash mid-emission under-counts rather
 //! than risk over-counting a Goal that already de-dupes within a visit.
+//!
+//! Shutdown. The stop signal is checked before each claim and never between a
+//! claim and the outcome of its send, so a pass never holds a claim it does not
+//! use. However it is cut off, at most the organization being sent is lost: if
+//! the process is killed mid-send, or if the send fails and its claim cannot be
+//! released (database error, or `background_tasks::stop` gives up waiting).
 
 use actix_web::rt::time::sleep;
 use chrono::{DateTime, Utc};
@@ -38,6 +45,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use thiserror::Error;
 use tokio::sync::Semaphore;
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 use url::Url;
 use uuid::Uuid;
@@ -48,7 +56,7 @@ const ACTIVATION_EVENT_CATEGORY: &str = "activation";
 const ACTIVATION_EVENT_ACTION: &str = "first-webhook-delivered";
 
 /// Timeout bounding a single Matomo tracking HTTP call.
-const MATOMO_TRACKING_TIMEOUT: Duration = Duration::from_secs(15);
+pub const MATOMO_TRACKING_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Wait before the first scan so the rest of the process has finished starting.
 const STARTUP_GRACE_PERIOD: Duration = Duration::from_secs(50);
@@ -185,11 +193,17 @@ pub async fn periodically_emit_activation_events(
     matomo: Arc<MatomoTrackingClient>,
     period: Duration,
     scan_limit: u32,
+    stop_signal: &CancellationToken,
 ) {
-    sleep(STARTUP_GRACE_PERIOD).await;
+    stop_signal
+        .run_until_cancelled(sleep(STARTUP_GRACE_PERIOD))
+        .await;
 
-    while let Ok(permit) = housekeeping_semaphore.acquire().await {
-        match emit_pending_activation_events(db, &matomo, scan_limit).await {
+    while let Some(Ok(permit)) = stop_signal
+        .run_until_cancelled(housekeeping_semaphore.acquire())
+        .await
+    {
+        match emit_pending_activation_events(db, &matomo, scan_limit, stop_signal).await {
             Ok(0) => {}
             Ok(emitted) => info!(
                 target: "api::matomo",
@@ -200,17 +214,18 @@ pub async fn periodically_emit_activation_events(
         }
         drop(permit);
 
-        sleep(period).await;
+        stop_signal.run_until_cancelled(sleep(period)).await;
     }
 }
 
-/// One scan pass: claim eligible organizations, emit their activation event and
-/// release the claim of any whose emission failed. Returns how many events were
-/// actually sent.
+/// One scan pass: list eligible organizations, then claim each one and emit its
+/// activation event, until `stop_signal` is cancelled. The claim is released if
+/// the emission failed. Returns how many events were actually sent.
 async fn emit_pending_activation_events(
     db: &PgPool,
     matomo: &MatomoTrackingClient,
     scan_limit: u32,
+    stop_signal: &CancellationToken,
 ) -> Result<u64, sqlx::Error> {
     // Dark by default: when Matomo tracking is not fully configured we neither
     // claim nor emit. In production the job is not even spawned in that case
@@ -220,49 +235,38 @@ async fn emit_pending_activation_events(
         return Ok(0);
     }
 
-    // Claim up to `scan_limit` organizations that have delivered at least one
+    // List up to `scan_limit` organizations that have delivered at least one
     // webhook successfully (a request attempt with succeeded_at set) and have
-    // not had their activation event emitted yet, stamping
-    // matomo_activation_emitted_at to reserve them exclusively. The `IS NULL`
-    // guard in both the CTE and the UPDATE holds the claim across instances and
-    // passes (READ COMMITTED re-checks the guard on a concurrently-updated row).
+    // not had their activation event emitted yet. Nothing is claimed here: each
+    // organization is claimed right before its own send, so a pass that is cut
+    // off leaves the ones it did not reach untouched.
     // The eligibility EXISTS probe and the first-delivery timestamp reuse the
     // existing request_attempt (application__id, created_at) index through its
     // leading column; no index is added on that hot table. The pending set is backed by
     // `organization_matomo_activation_pending_idx`.
     let limit = i64::from(scan_limit);
-    let claimed = sqlx::query!(
+    let eligible = sqlx::query!(
         r#"
-            WITH eligible AS (
-                SELECT
-                    o.organization__id AS organization_id,
-                    (
-                        SELECT MIN(ra.succeeded_at)
-                        FROM webhook.request_attempt AS ra
-                        INNER JOIN event.application AS a ON ra.application__id = a.application__id
-                        WHERE a.organization__id = o.organization__id
-                          AND ra.succeeded_at IS NOT NULL
-                    ) AS first_delivered_at
-                FROM iam.organization AS o
-                WHERE o.matomo_activation_emitted_at IS NULL
-                  AND EXISTS (
-                      SELECT 1
-                      FROM webhook.request_attempt AS ra
-                      INNER JOIN event.application AS a ON ra.application__id = a.application__id
-                      WHERE a.organization__id = o.organization__id
-                        AND ra.succeeded_at IS NOT NULL
-                  )
-                ORDER BY o.organization__id
-                LIMIT $1
-            )
-            UPDATE iam.organization AS o
-            SET matomo_activation_emitted_at = statement_timestamp()
-            FROM eligible
-            WHERE o.organization__id = eligible.organization_id
-              AND o.matomo_activation_emitted_at IS NULL
-            RETURNING
+            SELECT
                 o.organization__id AS "organization_id!",
-                eligible.first_delivered_at AS "first_delivered_at!"
+                (
+                    SELECT MIN(ra.succeeded_at)
+                    FROM webhook.request_attempt AS ra
+                    INNER JOIN event.application AS a ON ra.application__id = a.application__id
+                    WHERE a.organization__id = o.organization__id
+                      AND ra.succeeded_at IS NOT NULL
+                ) AS "first_delivered_at!"
+            FROM iam.organization AS o
+            WHERE o.matomo_activation_emitted_at IS NULL
+              AND EXISTS (
+                  SELECT 1
+                  FROM webhook.request_attempt AS ra
+                  INNER JOIN event.application AS a ON ra.application__id = a.application__id
+                  WHERE a.organization__id = o.organization__id
+                    AND ra.succeeded_at IS NOT NULL
+              )
+            ORDER BY o.organization__id
+            LIMIT $1
         "#,
         limit,
     )
@@ -270,12 +274,19 @@ async fn emit_pending_activation_events(
     .await?;
 
     let mut emitted: u64 = 0;
-    for row in claimed {
-        let organization_id = row.organization_id;
-        let first_delivered_at = row.first_delivered_at;
+    for row in eligible {
+        // Only stop here: once claimed, an organization has to be sent or released.
+        if stop_signal.is_cancelled() {
+            break;
+        }
+
+        // False when another instance claimed it since it was listed.
+        if !claim_organization(db, &row.organization_id).await? {
+            continue;
+        }
 
         match matomo
-            .track_first_webhook_delivered(first_delivered_at)
+            .track_first_webhook_delivered(row.first_delivered_at)
             .await
         {
             Ok(TrackOutcome::Sent) => {
@@ -284,7 +295,7 @@ async fn emit_pending_activation_events(
             Ok(TrackOutcome::Skipped) => {
                 // Unreachable while enabled (checked above); release the claim so
                 // the organization stays eligible on the next pass.
-                release_claim(db, &organization_id).await;
+                release_claim(db, &row.organization_id).await;
             }
             Err(e) => {
                 // Transport/API error: release the claim so the next pass retries.
@@ -293,7 +304,7 @@ async fn emit_pending_activation_events(
                     error = %e,
                     "Matomo activation event emission failed, will retry next pass"
                 );
-                release_claim(db, &organization_id).await;
+                release_claim(db, &row.organization_id).await;
             }
         }
     }
@@ -301,9 +312,24 @@ async fn emit_pending_activation_events(
     Ok(emitted)
 }
 
+/// Atomically claim an organization by stamping its activation marker. Returns
+/// true only if THIS call stamped it, i.e. it now owns the send: the `IS NULL`
+/// guard makes concurrent callers get false.
+async fn claim_organization(db: &PgPool, organization_id: &Uuid) -> Result<bool, sqlx::Error> {
+    let res = sqlx::query!(
+        "UPDATE iam.organization SET matomo_activation_emitted_at = statement_timestamp() WHERE organization__id = $1 AND matomo_activation_emitted_at IS NULL",
+        organization_id,
+    )
+    .execute(db)
+    .await?;
+
+    Ok(res.rows_affected() == 1)
+}
+
 /// Release a previously-claimed organization by clearing its activation marker
 /// so a failed emission is retried on the next pass. Best-effort: an error here
-/// is logged, not propagated (the enclosing pass already handled the send).
+/// is logged, not propagated (the enclosing pass already handled the send). The
+/// log names the organization because nothing else will release its marker.
 async fn release_claim(db: &PgPool, organization_id: &Uuid) {
     let result = sqlx::query!(
         "UPDATE iam.organization SET matomo_activation_emitted_at = NULL WHERE organization__id = $1",
@@ -316,6 +342,7 @@ async fn release_claim(db: &PgPool, organization_id: &Uuid) {
         error!(
             target: "api::matomo",
             error = %e,
+            organization_id = %organization_id,
             "failed to release Matomo activation claim"
         );
     }
@@ -327,6 +354,7 @@ mod tests {
     use crate::google_ads::test_support::{
         FakeGoogleAds, seed_event, seed_org, seed_request_attempt, seed_user,
     };
+    use futures_util::future::{Either, select};
 
     const TEST_SITE_ID: u16 = 2;
 
@@ -369,9 +397,10 @@ mod tests {
         let client = MatomoTrackingClient::new(None).expect("build disabled client");
         let org = seed_org_with_delivery(&pool).await;
 
-        let emitted = emit_pending_activation_events(&pool, &client, 500)
-            .await
-            .expect("pass ok");
+        let emitted =
+            emit_pending_activation_events(&pool, &client, 500, &CancellationToken::new())
+                .await
+                .expect("pass ok");
 
         assert_eq!(emitted, 0, "nothing emitted while feature dark");
         assert!(
@@ -388,9 +417,10 @@ mod tests {
         let client = enabled_client(&fake.base_url);
         let org = seed_org_with_delivery(&pool).await;
 
-        let emitted = emit_pending_activation_events(&pool, &client, 500)
-            .await
-            .expect("pass ok");
+        let emitted =
+            emit_pending_activation_events(&pool, &client, 500, &CancellationToken::new())
+                .await
+                .expect("pass ok");
 
         assert_eq!(emitted, 1);
         let reqs = fake.requests();
@@ -419,9 +449,10 @@ mod tests {
             .await
             .expect("pre-stamp marker");
 
-        let emitted = emit_pending_activation_events(&pool, &client, 500)
-            .await
-            .expect("pass ok");
+        let emitted =
+            emit_pending_activation_events(&pool, &client, 500, &CancellationToken::new())
+                .await
+                .expect("pass ok");
 
         assert_eq!(emitted, 0, "already-stamped org is not re-emitted");
         assert!(
@@ -439,9 +470,10 @@ mod tests {
         let failing_client = enabled_client("http://127.0.0.1:1/");
         let org = seed_org_with_delivery(&pool).await;
 
-        let emitted = emit_pending_activation_events(&pool, &failing_client, 500)
-            .await
-            .expect("pass ok");
+        let emitted =
+            emit_pending_activation_events(&pool, &failing_client, 500, &CancellationToken::new())
+                .await
+                .expect("pass ok");
 
         assert_eq!(emitted, 0, "a failed send counts as zero emitted");
         assert!(
@@ -452,9 +484,10 @@ mod tests {
         // A subsequent working pass emits the event now that the org is eligible.
         let fake = FakeGoogleAds::start(200, "{}");
         let working_client = enabled_client(&fake.base_url);
-        let emitted = emit_pending_activation_events(&pool, &working_client, 500)
-            .await
-            .expect("pass ok");
+        let emitted =
+            emit_pending_activation_events(&pool, &working_client, 500, &CancellationToken::new())
+                .await
+                .expect("pass ok");
 
         assert_eq!(emitted, 1, "the released org is re-processed next pass");
         assert!(
@@ -471,7 +504,7 @@ mod tests {
         let client = enabled_client(&fake.base_url);
         let org = seed_org_with_delivery(&pool).await;
 
-        emit_pending_activation_events(&pool, &client, 500)
+        emit_pending_activation_events(&pool, &client, 500, &CancellationToken::new())
             .await
             .expect("pass ok");
 
@@ -521,6 +554,149 @@ mod tests {
                 && !body.contains("@example.com")
                 && !body.contains("e2e-"),
             "no email or other PII leaks into the tracking request"
+        );
+    }
+
+    /// The task ends as soon as it is asked to, even during its startup wait.
+    #[actix_web::test]
+    async fn stops_during_the_startup_wait() {
+        let db = PgPool::connect_lazy("postgres://localhost/unused").expect("lazy pool");
+        let client = MatomoTrackingClient::new(None).expect("build disabled client");
+        let stop_signal = CancellationToken::new();
+        let semaphore = Semaphore::new(1);
+
+        let task = periodically_emit_activation_events(
+            &semaphore,
+            &db,
+            client,
+            Duration::from_secs(3600),
+            500,
+            &stop_signal,
+        );
+        let stop = async {
+            sleep(Duration::from_millis(50)).await;
+            stop_signal.cancel();
+        };
+
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            futures_util::future::join(task, stop),
+        )
+        .await
+        .expect("the task must stop when asked to");
+    }
+
+    /// Once asked to stop, a pass claims nothing: a claim without a send would
+    /// lose the organization's activation event for good.
+    #[sqlx::test]
+    async fn stopping_claims_nothing_more(pool: PgPool) {
+        let fake = FakeGoogleAds::start(200, "{}");
+        let client = enabled_client(&fake.base_url);
+        let orgs = [
+            seed_org_with_delivery(&pool).await,
+            seed_org_with_delivery(&pool).await,
+        ];
+        let stop_signal = CancellationToken::new();
+        stop_signal.cancel();
+
+        let emitted = emit_pending_activation_events(&pool, &client, 500, &stop_signal)
+            .await
+            .expect("pass ok");
+
+        assert_eq!(emitted, 0);
+        assert!(fake.requests().is_empty(), "nothing is sent once stopped");
+        for org in orgs {
+            assert!(
+                activation_marker_is_null(&pool, org).await,
+                "nothing is claimed once stopped"
+            );
+        }
+
+        // They are all picked up after the restart.
+        let emitted =
+            emit_pending_activation_events(&pool, &client, 500, &CancellationToken::new())
+                .await
+                .expect("pass ok");
+        assert_eq!(emitted, 2);
+    }
+
+    /// A pass can be cut off at any point (crash, kill, abort at the end of the
+    /// shutdown time limit) without a chance to clean up. Only the organization
+    /// being sent may be affected: the others must still be eligible.
+    #[sqlx::test]
+    async fn an_aborted_pass_only_affects_the_organization_being_sent(pool: PgPool) {
+        // Accepts connections but never answers, so the first send hangs.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind silent server");
+        let addr = listener.local_addr().expect("silent server address");
+        let client = enabled_client(&format!("http://{addr}/"));
+        let orgs = [
+            seed_org_with_delivery(&pool).await,
+            seed_org_with_delivery(&pool).await,
+            seed_org_with_delivery(&pool).await,
+        ];
+        let stop_signal = CancellationToken::new();
+
+        // Drops the pass as soon as its first send is in flight.
+        {
+            let pass = emit_pending_activation_events(&pool, &client, 500, &stop_signal);
+            let first_send = listener.accept();
+            let first_done = select(Box::pin(pass), Box::pin(first_send)).await;
+            assert!(
+                matches!(first_done, Either::Right((Ok(_), _))),
+                "the pass must be cut off during its first send"
+            );
+        }
+
+        let mut stamped = 0;
+        for org in orgs {
+            if !activation_marker_is_null(&pool, org).await {
+                stamped += 1;
+            }
+        }
+        assert_eq!(stamped, 1, "only the organization being sent is claimed");
+    }
+
+    /// Wherever the signal lands in a pass, the organizations marked as emitted
+    /// are exactly the ones whose event was sent.
+    #[sqlx::test]
+    async fn stopping_mid_batch_keeps_markers_and_sends_consistent(pool: PgPool) {
+        const ORGS: usize = 20;
+        let fake = FakeGoogleAds::start(200, "{}");
+        let client = enabled_client(&fake.base_url);
+        let mut orgs = Vec::new();
+        for _ in 0..ORGS {
+            orgs.push(seed_org_with_delivery(&pool).await);
+        }
+        let stop_signal = CancellationToken::new();
+
+        let pass = async {
+            let result = emit_pending_activation_events(&pool, &client, 500, &stop_signal).await;
+            // Also ends `stop` if nothing was ever sent.
+            stop_signal.cancel();
+            result
+        };
+        let stop = async {
+            while fake.requests().is_empty() && !stop_signal.is_cancelled() {
+                sleep(Duration::from_millis(1)).await;
+            }
+            stop_signal.cancel();
+        };
+        let (emitted, ()) = futures_util::future::join(pass, stop).await;
+        let emitted = usize::try_from(emitted.expect("pass ok")).expect("small count");
+
+        let mut stamped = 0;
+        for org in orgs {
+            if !activation_marker_is_null(&pool, org).await {
+                stamped += 1;
+            }
+        }
+        assert_eq!(stamped, fake.requests().len());
+        assert_eq!(stamped, emitted);
+        assert!(
+            (1..ORGS).contains(&stamped),
+            "the pass must have been stopped midway, {stamped} sent"
         );
     }
 }
