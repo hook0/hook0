@@ -325,7 +325,7 @@ async fn release_claim(db: &PgPool, organization_id: &Uuid) {
 mod tests {
     use super::*;
     use crate::google_ads::test_support::{
-        FakeGoogleAds, seed_event, seed_org, seed_request_attempt, seed_user,
+        FakeGoogleAds, refusing_address, seed_event, seed_org, seed_request_attempt, seed_user,
     };
 
     const TEST_SITE_ID: u16 = 2;
@@ -436,7 +436,7 @@ mod tests {
     #[sqlx::test]
     async fn send_failure_releases_claim(pool: PgPool) {
         // Enabled but pointing at an unreachable endpoint (connection refused).
-        let failing_client = enabled_client("http://127.0.0.1:1/");
+        let failing_client = enabled_client(&format!("http://{}/", refusing_address()));
         let org = seed_org_with_delivery(&pool).await;
 
         let emitted = emit_pending_activation_events(&pool, &failing_client, 500)

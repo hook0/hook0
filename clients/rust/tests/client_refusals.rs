@@ -8,6 +8,8 @@
 //! not one, an event type it refuses to create, a success carrying nothing to read — each of them
 //! drawn from a real HTTP server on a loopback port.
 
+mod common;
+
 use actix_web::dev::ServerHandle;
 use actix_web::{App, HttpRequest, HttpResponse, HttpServer, web};
 use hook0_client::{Event, Hook0Client, Hook0ClientError, RetryPolicy};
@@ -210,13 +212,10 @@ async fn a_listing_of_event_types_that_is_not_a_list_is_reported() {
 
 #[actix_web::test]
 async fn event_types_cannot_be_read_from_an_api_nothing_is_listening_on() {
-    let unreachable = Hook0Client::new(
-        Url::parse("http://127.0.0.1:1").expect("a parsable dead port"),
-        Uuid::nil(),
-        "token",
-    )
-    .expect("the client accepts a loopback API URL")
-    .with_retry_policy(prompt_retries(1));
+    let (_socket, base_url) = common::refusing_api();
+    let unreachable = Hook0Client::new(base_url, Uuid::nil(), "token")
+        .expect("the client accepts a loopback API URL")
+        .with_retry_policy(prompt_retries(1));
 
     let refused = unreachable.upsert_event_types(&["auth.user.create"]).await;
 
@@ -471,13 +470,10 @@ async fn a_send_that_never_reached_the_api_at_all_still_says_it_ran_out_of_attem
     // Nothing was answered, so what a caller is told is how many attempts were spent, how long they
     // were spread over, and why the last one got nothing — rather than one refusal that reads like
     // the only request there was.
-    let unreachable = Hook0Client::new(
-        Url::parse("http://127.0.0.1:1").expect("a parsable dead port"),
-        Uuid::nil(),
-        "token",
-    )
-    .expect("the client accepts a loopback API URL")
-    .with_retry_policy(prompt_retries(3));
+    let (_socket, base_url) = common::refusing_api();
+    let unreachable = Hook0Client::new(base_url, Uuid::nil(), "token")
+        .expect("the client accepts a loopback API URL")
+        .with_retry_policy(prompt_retries(3));
 
     match unreachable.send_event(&an_event()).await {
         Err(Hook0ClientError::EventSending { body, .. }) => {

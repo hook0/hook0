@@ -446,6 +446,7 @@ pub(crate) mod test_support {
     use std::str::FromStr;
     use std::time::Duration;
 
+    use crate::google_ads::test_support::DEAD_SMTP_CONNECTION_URL;
     use crate::mailer;
 
     /// Public URL of the Hook0 instance the served document describes. Only the
@@ -463,7 +464,7 @@ pub(crate) mod test_support {
 
         let mailer = mailer::Mailer::new(
             mailer::MailerSmtpConfig {
-                smtp_connection_url: "smtp://127.0.0.1:1".to_owned(),
+                smtp_connection_url: DEAD_SMTP_CONNECTION_URL.clone(),
                 smtp_timeout: Duration::from_secs(1),
                 sender_name: "Hook0".to_owned(),
                 sender_address: Address::from_str("hook0@example.test")

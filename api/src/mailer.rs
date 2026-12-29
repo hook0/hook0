@@ -1785,7 +1785,7 @@ mod tests {
     /// on exactly this error.
     #[actix_web::test]
     async fn mailer_reports_a_send_that_reached_no_server() {
-        let mailer = test_mailer("smtp://127.0.0.1:2").await;
+        let mailer = test_mailer(&crate::google_ads::test_support::DEAD_SMTP_CONNECTION_URL).await;
         let (mail, recipient) = a_verification_mail();
 
         assert!(

@@ -268,7 +268,7 @@ mod password_policy_tests {
     /// test service is not nameable here.
     macro_rules! init_api {
         ($pool:expr) => {
-            init_api!($pool, DEAD_SMTP_CONNECTION_URL)
+            init_api!($pool, &DEAD_SMTP_CONNECTION_URL)
         };
         ($pool:expr, $smtp_connection_url:expr) => {{
             let private_key = biscuit_auth::PrivateKey::new();
